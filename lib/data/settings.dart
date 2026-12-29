@@ -1,0 +1,106 @@
+import '../api/models.dart';
+import '../api/subsonic_client.dart';
+
+enum ReplayGainMode {
+  off('Off'),
+  track('Track'),
+  album('Album');
+
+  const ReplayGainMode(this.label);
+
+  final String label;
+}
+
+/// What the user chose, plus the sizes of the panels.
+class Settings {
+  const Settings({
+    this.quality = Quality.original,
+    this.replayGain = ReplayGainMode.off,
+    required this.coverCacheMegabytes,
+    this.volume = 1,
+    this.sidebarWidth = 280,
+    this.sidebarCollapsed = false,
+    this.panelWidth = 320,
+    this.panelOpen = true,
+    this.libraryGrid = false,
+  });
+
+  factory Settings.fromJson(Json json, {required int defaultCacheMegabytes}) {
+    T byName<T extends Enum>(List<T> values, Object? name) =>
+        values.asNameMap()[name] ?? values.first;
+    double number(Object? value, double fallback, double min, double max) =>
+        value is num ? value.toDouble().clamp(min, max) : fallback;
+    return Settings(
+      quality: byName(Quality.values, json['quality']),
+      replayGain: byName(ReplayGainMode.values, json['replayGain']),
+      coverCacheMegabytes: number(
+        json['coverCacheMegabytes'],
+        defaultCacheMegabytes.toDouble(),
+        50,
+        10000,
+      ).round(),
+      volume: number(json['volume'], 1, 0, 1),
+      sidebarWidth: number(
+        json['sidebarWidth'],
+        280,
+        minSidebarWidth,
+        maxSidebarWidth,
+      ),
+      sidebarCollapsed: json['sidebarCollapsed'] == true,
+      panelWidth: number(json['panelWidth'], 320, minPanelWidth, maxPanelWidth),
+      panelOpen: json['panelOpen'] != false,
+      libraryGrid: json['libraryGrid'] == true,
+    );
+  }
+
+  static const minSidebarWidth = 220.0;
+  static const maxSidebarWidth = 420.0;
+  static const minPanelWidth = 260.0;
+  static const maxPanelWidth = 480.0;
+
+  final Quality quality;
+  final ReplayGainMode replayGain;
+  final int coverCacheMegabytes;
+
+  /// From 0 to 1.
+  final double volume;
+  final double sidebarWidth;
+  final bool sidebarCollapsed;
+  final double panelWidth;
+  final bool panelOpen;
+  final bool libraryGrid;
+
+  Json toJson() => {
+    'quality': quality.name,
+    'replayGain': replayGain.name,
+    'coverCacheMegabytes': coverCacheMegabytes,
+    'volume': volume,
+    'sidebarWidth': sidebarWidth,
+    'sidebarCollapsed': sidebarCollapsed,
+    'panelWidth': panelWidth,
+    'panelOpen': panelOpen,
+    'libraryGrid': libraryGrid,
+  };
+
+  Settings copyWith({
+    Quality? quality,
+    ReplayGainMode? replayGain,
+    int? coverCacheMegabytes,
+    double? volume,
+    double? sidebarWidth,
+    bool? sidebarCollapsed,
+    double? panelWidth,
+    bool? panelOpen,
+    bool? libraryGrid,
+  }) => Settings(
+    quality: quality ?? this.quality,
+    replayGain: replayGain ?? this.replayGain,
+    coverCacheMegabytes: coverCacheMegabytes ?? this.coverCacheMegabytes,
+    volume: volume ?? this.volume,
+    sidebarWidth: sidebarWidth ?? this.sidebarWidth,
+    sidebarCollapsed: sidebarCollapsed ?? this.sidebarCollapsed,
+    panelWidth: panelWidth ?? this.panelWidth,
+    panelOpen: panelOpen ?? this.panelOpen,
+    libraryGrid: libraryGrid ?? this.libraryGrid,
+  );
+}

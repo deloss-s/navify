@@ -1,0 +1,255 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../api/models.dart';
+import '../../state/session.dart';
+import '../../state/ui_state.dart';
+import '../theme.dart';
+import 'common.dart';
+import 'cover.dart';
+
+/// A cover with a title, as on the home page.
+class MediaCard extends StatefulWidget {
+  const MediaCard({
+    super.key,
+    required this.title,
+    required this.subtitle,
+    required this.cover,
+    required this.onOpen,
+    this.onPlay,
+    this.round = false,
+    this.icon = Icons.album_rounded,
+  });
+
+  static const width = 172.0;
+
+  /// The height next to a cover of [width].
+  static const height = 236.0;
+
+  final String title;
+  final String subtitle;
+  final String? cover;
+  final VoidCallback onOpen;
+  final VoidCallback? onPlay;
+  final bool round;
+  final IconData icon;
+
+  @override
+  State<MediaCard> createState() => _MediaCardState();
+}
+
+class _MediaCardState extends State<MediaCard> {
+  bool _hovered = false;
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    child: FocusableActionDetector(
+      mouseCursor: SystemMouseCursors.click,
+      onShowHoverHighlight: (value) => setState(() => _hovered = value),
+      onShowFocusHighlight: (value) => setState(() => _focused = value),
+      actions: {
+        ActivateIntent: CallbackAction<ActivateIntent>(
+          onInvoke: (_) => widget.onOpen(),
+        ),
+      },
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onOpen,
+        child: Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: _hovered || _focused ? AppColors.hover : null,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: _focused ? AppColors.accent : Colors.transparent,
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Stack(
+                children: [
+                  Cover(
+                    widget.cover,
+                    radius: 6,
+                    round: widget.round,
+                    icon: widget.icon,
+                  ),
+                  if (widget.onPlay != null && _hovered)
+                    Positioned(
+                      right: 8,
+                      bottom: 8,
+                      child: PlayCircle(size: 42, onPressed: widget.onPlay),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Text(
+                widget.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+              const SizedBox(height: 3),
+              Text(
+                widget.subtitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+Widget albumCard(WidgetRef ref, Album album, {bool showYear = false}) =>
+    MediaCard(
+      title: album.name,
+      subtitle: showYear ? '${album.year ?? ''}' : album.artist,
+      cover: album.coverArt,
+      onOpen: () =>
+          ref.read(historyProvider.notifier).open(AlbumPage(album.id)),
+      onPlay: () => unawaited(playAlbum(ref, album.id)),
+    );
+
+Widget artistCard(WidgetRef ref, Artist artist) => MediaCard(
+  title: artist.name,
+  subtitle: 'Artist',
+  cover: artist.coverArt,
+  round: true,
+  icon: Icons.person_rounded,
+  onOpen: () => ref.read(historyProvider.notifier).open(ArtistPage(artist.id)),
+);
+
+Widget playlistCard(WidgetRef ref, Playlist playlist, String user) => MediaCard(
+  title: playlist.name,
+  subtitle: playlist.isSmartFor(user) ? 'Smart playlist' : 'Playlist',
+  cover: playlist.coverArt,
+  icon: Icons.queue_music_rounded,
+  onOpen: () =>
+      ref.read(historyProvider.notifier).open(PlaylistPage(playlist.id)),
+  onPlay: () => unawaited(playPlaylist(ref, playlist.id)),
+);
+
+Future<void> playAlbum(WidgetRef ref, String id) => attempt(() async {
+  final player = ref.read(playerProvider);
+  final album = await ref
+      .read(sessionProvider.notifier)
+      .run((client) => client.album(id));
+  await player.playSongs(album.songs, source: album.name);
+});
+
+Future<void> playPlaylist(WidgetRef ref, String id) => attempt(() async {
+  final player = ref.read(playerProvider);
+  final playlist = await ref
+      .read(sessionProvider.notifier)
+      .run((client) => client.playlist(id));
+  await player.playSongs(playlist.songs, source: playlist.name);
+});
+
+/// A titled row of cards that scrolls sideways.
+class CardRow extends StatefulWidget {
+  const CardRow({super.key, required this.title, required this.cards});
+
+  final String title;
+
+  /// Null while they load.
+  final List<Widget>? cards;
+
+  @override
+  State<CardRow> createState() => _CardRowState();
+}
+
+class _CardRowState extends State<CardRow> {
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _move(int direction) {
+    final position = _scroll.position;
+    unawaited(
+      _scroll.animateTo(
+        (position.pixels + direction * position.viewportDimension * 0.8).clamp(
+          0,
+          position.maxScrollExtent,
+        ),
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOutCubic,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cards = widget.cards;
+    return Padding(
+      padding: const EdgeInsets.only(top: 22),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(left: 24, right: 16, bottom: 4),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    widget.title,
+                    style: Theme.of(context).textTheme.headlineSmall,
+                  ),
+                ),
+                if (cards != null && cards.length > 3) ...[
+                  IconButton(
+                    tooltip: 'Scroll left',
+                    onPressed: () => _move(-1),
+                    icon: const Icon(Icons.chevron_left_rounded),
+                  ),
+                  IconButton(
+                    tooltip: 'Scroll right',
+                    onPressed: () => _move(1),
+                    icon: const Icon(Icons.chevron_right_rounded),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          SizedBox(
+            height: MediaCard.height,
+            child: ListView.builder(
+              controller: _scroll,
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              itemExtent: MediaCard.width,
+              itemCount: cards?.length ?? 6,
+              itemBuilder: (context, index) =>
+                  cards?[index] ??
+                  const Padding(
+                    padding: EdgeInsets.all(10),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        AspectRatio(aspectRatio: 1, child: Skeleton(radius: 6)),
+                        SizedBox(height: 12),
+                        Skeleton(width: 110, height: 12),
+                        SizedBox(height: 8),
+                        Skeleton(width: 70, height: 10),
+                      ],
+                    ),
+                  ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

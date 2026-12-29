@@ -1,0 +1,202 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../api/models.dart';
+import '../../state/library.dart';
+import '../../state/session.dart';
+import '../../state/ui_state.dart';
+import '../format.dart';
+import 'common.dart';
+
+PopupMenuItem<VoidCallback> menuItem(
+  IconData icon,
+  String text,
+  VoidCallback action,
+) => PopupMenuItem(
+  value: action,
+  height: 38,
+  child: Row(
+    children: [
+      Icon(icon, size: 18),
+      const SizedBox(width: 12),
+      Flexible(child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis)),
+    ],
+  ),
+);
+
+/// Opens a menu at [position] on the screen and runs what was chosen.
+Future<void> showActions(
+  BuildContext context,
+  Offset position,
+  List<PopupMenuEntry<VoidCallback>> items,
+) async {
+  final overlay = Overlay.of(context).context.findRenderObject()! as RenderBox;
+  final action = await showMenu(
+    context: context,
+    position: RelativeRect.fromRect(
+      overlay.globalToLocal(position) & Size.zero,
+      Offset.zero & overlay.size,
+    ),
+    items: items,
+  );
+  action?.call();
+}
+
+/// The menu for one song or for several selected ones.
+Future<void> showSongMenu(
+  BuildContext context,
+  WidgetRef ref,
+  Offset position,
+  List<Song> songs, {
+  VoidCallback? onRemove,
+}) {
+  final player = ref.read(playerProvider);
+  final history = ref.read(historyProvider.notifier);
+  final single = songs.length == 1 ? songs.single : null;
+  final liked = songs.every(
+    (song) => ref.read(likesProvider)[song.id] ?? song.starred,
+  );
+  final likes = ref.read(likesProvider.notifier);
+  return showActions(context, position, [
+    menuItem(Icons.playlist_play_rounded, 'Play next', () {
+      player.playNext(songs);
+      showMessage('Playing next');
+    }),
+    menuItem(Icons.queue_music_rounded, 'Add to queue', () {
+      player.addToQueue(songs);
+      showMessage('Added to queue');
+    }),
+    menuItem(
+      Icons.playlist_add_rounded,
+      'Add to playlist',
+      () => unawaited(addToPlaylist(context, ref, songs)),
+    ),
+    if (onRemove != null)
+      menuItem(
+        Icons.playlist_remove_rounded,
+        'Remove from this playlist',
+        onRemove,
+      ),
+    if (single != null &&
+        (single.albumId != null || single.artistId != null)) ...[
+      const PopupMenuDivider(),
+      if (single.albumId case final id?)
+        menuItem(
+          Icons.album_outlined,
+          'Go to album',
+          () => history.open(AlbumPage(id)),
+        ),
+      if (single.artistId case final id?)
+        menuItem(
+          Icons.person_outline_rounded,
+          'Go to artist',
+          () => history.open(ArtistPage(id)),
+        ),
+    ],
+    const PopupMenuDivider(),
+    menuItem(
+      liked ? Icons.heart_broken_outlined : Icons.favorite_border_rounded,
+      liked ? 'Unlike' : 'Like',
+      () => unawaited(
+        attempt(() async {
+          for (final song in songs) {
+            await likes.set(song.id, liked: !liked);
+          }
+        }),
+      ),
+    ),
+  ]);
+}
+
+/// Lets the user pick one of their playlists, or make a new one.
+Future<void> addToPlaylist(
+  BuildContext context,
+  WidgetRef ref,
+  List<Song> songs,
+) async {
+  final editor = ref.read(playlistEditorProvider);
+  final chosen = await showDialog<Playlist>(
+    context: context,
+    builder: (context) => const _PlaylistDialog(),
+  );
+  if (chosen == null) return;
+  if (chosen.id.isEmpty) {
+    if (!context.mounted) return;
+    final name = await askName(
+      context,
+      title: 'New playlist',
+      action: 'Create',
+      initial: songs.length == 1 ? songs.single.title : '',
+    );
+    if (name == null) return;
+    await attempt(
+      () => editor.create(name, songs),
+      'Added ${count(songs.length, 'song')} to "$name"',
+    );
+  } else {
+    await attempt(
+      () => editor.add(chosen.id, songs),
+      'Added ${count(songs.length, 'song')} to "${chosen.name}"',
+    );
+  }
+}
+
+class _PlaylistDialog extends ConsumerWidget {
+  const _PlaylistDialog();
+
+  static const _newPlaylist = Playlist(id: '', name: '');
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final user = ref.watch(sessionProvider.select((s) => s.username));
+    return SimpleDialog(
+      title: Text(
+        'Add to playlist',
+        style: Theme.of(context).textTheme.headlineSmall,
+      ),
+      children: [
+        SizedBox(
+          width: 360,
+          height: 360,
+          child: AsyncView(
+            ref.watch(playlistsProvider),
+            onRetry: () => ref.invalidate(playlistsProvider),
+            builder: (playlists) {
+              final editable = [
+                for (final playlist in playlists)
+                  if (playlist.isEditableBy(user)) playlist,
+              ];
+              return ListView.builder(
+                itemCount: editable.length + 1,
+                itemBuilder: (context, index) {
+                  final playlist = index == 0
+                      ? _newPlaylist
+                      : editable[index - 1];
+                  return ListTile(
+                    autofocus: index == 0,
+                    leading: Icon(
+                      index == 0
+                          ? Icons.add_rounded
+                          : Icons.queue_music_rounded,
+                    ),
+                    title: Text(
+                      index == 0 ? 'New playlist' : playlist.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    subtitle: index == 0
+                        ? null
+                        : Text(count(playlist.songCount, 'song')),
+                    onTap: () => Navigator.pop(context, playlist),
+                  );
+                },
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}

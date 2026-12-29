@@ -1,0 +1,167 @@
+import 'dart:async';
+import 'dart:ui' show AppExitResponse;
+
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../app_info.dart';
+import '../platform/platform_services.dart';
+import '../state/library.dart';
+import '../state/session.dart';
+import '../state/ui_state.dart';
+import 'login_screen.dart';
+import 'shell.dart';
+import 'theme.dart';
+import 'widgets/common.dart';
+
+/// The root widget. Also the one place that handles shortcuts and the menu.
+class NavifyApp extends ConsumerStatefulWidget {
+  const NavifyApp({super.key});
+
+  @override
+  ConsumerState<NavifyApp> createState() => _NavifyAppState();
+}
+
+class _NavifyAppState extends ConsumerState<NavifyApp> {
+  static final _shortcuts = {
+    LogicalKeyboardKey.comma: MenuCommand.settings,
+    LogicalKeyboardKey.keyK: MenuCommand.search,
+    LogicalKeyboardKey.keyL: MenuCommand.like,
+    LogicalKeyboardKey.keyR: MenuCommand.refresh,
+    LogicalKeyboardKey.arrowRight: MenuCommand.next,
+    LogicalKeyboardKey.arrowLeft: MenuCommand.previous,
+    LogicalKeyboardKey.arrowUp: MenuCommand.volumeUp,
+    LogicalKeyboardKey.arrowDown: MenuCommand.volumeDown,
+  };
+
+  late final _services = ref.read(servicesProvider);
+  late final StreamSubscription<MenuCommand> _commands;
+  late final StreamSubscription<String> _errors;
+  late final AppLifecycleListener _lifecycle;
+  bool _typing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _commands = _services.platform.menuCommands.listen(_run);
+    _errors = _services.player.errors.listen(showMessage);
+    _lifecycle = AppLifecycleListener(
+      onExitRequested: () async {
+        await _services.player.savePosition();
+        await ref.read(settingsProvider.notifier).save();
+        return AppExitResponse.exit;
+      },
+    );
+    FocusManager.instance.addListener(_onFocus);
+    _updateMenu();
+  }
+
+  @override
+  void dispose() {
+    unawaited(_commands.cancel());
+    unawaited(_errors.cancel());
+    _lifecycle.dispose();
+    FocusManager.instance.removeListener(_onFocus);
+    super.dispose();
+  }
+
+  void _onFocus() {
+    final context = FocusManager.instance.primaryFocus?.context;
+    final typing =
+        context != null &&
+        (context.widget is EditableText ||
+            context.findAncestorWidgetOfExactType<EditableText>() != null);
+    if (typing == _typing) return;
+    _typing = typing;
+    _updateMenu();
+  }
+
+  void _updateMenu() => _services.platform.updateMenu(
+    signedIn: ref.read(sessionProvider).signedIn,
+    typing: _typing,
+  );
+
+  void _run(MenuCommand command) {
+    if (!ref.read(sessionProvider).signedIn) return;
+    final player = _services.player;
+    void changeVolume(double step) => ref
+        .read(settingsProvider.notifier)
+        .change((s) => s.copyWith(volume: (s.volume + step).clamp(0.0, 1.0)));
+    switch (command) {
+      case MenuCommand.refresh:
+        ref.read(sessionProvider.notifier).refresh();
+      case MenuCommand.settings:
+        ref.read(historyProvider.notifier).open(const SettingsPage());
+      case MenuCommand.search:
+        ref.read(historyProvider.notifier).open(const SearchPage());
+        ref.read(searchFocusProvider).requestFocus();
+      case MenuCommand.playPause:
+        if (player.current != null) unawaited(player.togglePlay());
+      case MenuCommand.next:
+        if (player.current != null) unawaited(player.next());
+      case MenuCommand.previous:
+        if (player.current != null) unawaited(player.previous());
+      case MenuCommand.volumeUp:
+        changeVolume(0.05);
+      case MenuCommand.volumeDown:
+        changeVolume(-0.05);
+      case MenuCommand.like:
+        final song = player.current;
+        if (song == null) return;
+        final liked = ref.read(likesProvider)[song.id] ?? song.starred;
+        unawaited(
+          attempt(
+            () => ref.read(likesProvider.notifier).set(song.id, liked: !liked),
+            liked ? 'Removed from Liked Songs' : 'Added to Liked Songs',
+          ),
+        );
+    }
+  }
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent || !ref.read(sessionProvider).signedIn) {
+      return KeyEventResult.ignored;
+    }
+    final keys = HardwareKeyboard.instance;
+    MenuCommand? command;
+    if (event.logicalKey == LogicalKeyboardKey.space) {
+      final plain =
+          !keys.isControlPressed && !keys.isMetaPressed && !keys.isAltPressed;
+      if (plain && !_typing) command = MenuCommand.playPause;
+    } else if (!_services.platform.menuHandlesShortcuts &&
+        keys.isControlPressed) {
+      final arrow = const {
+        MenuCommand.next,
+        MenuCommand.previous,
+        MenuCommand.volumeUp,
+        MenuCommand.volumeDown,
+      }.contains(_shortcuts[event.logicalKey]);
+      if (!arrow || !_typing) command = _shortcuts[event.logicalKey];
+    }
+    if (command == null) return KeyEventResult.ignored;
+    _run(command);
+    return KeyEventResult.handled;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen(sessionProvider.select((s) => s.signedIn), (_, signedIn) {
+      _updateMenu();
+    });
+    final signedIn = ref.watch(sessionProvider.select((s) => s.signedIn));
+    return MaterialApp(
+      title: appName,
+      debugShowCheckedModeBanner: false,
+      theme: buildTheme(),
+      scaffoldMessengerKey: messengerKey,
+      builder: (context, child) => Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onKeyEvent: _onKey,
+        child: child!,
+      ),
+      home: signedIn ? const Shell() : const LoginScreen(),
+    );
+  }
+}
