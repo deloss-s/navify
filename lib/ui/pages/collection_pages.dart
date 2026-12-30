@@ -12,6 +12,7 @@ import '../sidebar.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/cover.dart';
+import '../widgets/download_button.dart';
 import '../widgets/playlist_actions.dart';
 import '../widgets/song_menu.dart';
 import '../widgets/track_table.dart';
@@ -53,6 +54,12 @@ class AlbumView extends ConsumerWidget {
             ],
             actions: [
               ...playActions(ref, album.songs, album.name),
+              DownloadButton(
+                songs: album.songs,
+                isKept: (downloads) => downloads.albums.containsKey(id),
+                onKeep: (downloads) => downloads.keepAlbum(album),
+                onRemove: (downloads) => downloads.removeAlbum(id),
+              ),
               LikeButton(
                 album.id,
                 liked: album.starred,
@@ -60,7 +67,13 @@ class AlbumView extends ConsumerWidget {
                 size: 26,
               ),
               _MoreButton(
-                (position) => showSongMenu(context, ref, position, album.songs),
+                (position) => showSongMenu(
+                  context,
+                  ref,
+                  position,
+                  album.songs,
+                  canDownload: false,
+                ),
               ),
             ],
           ),
@@ -119,12 +132,18 @@ class PlaylistView extends ConsumerWidget {
                 ],
                 actions: [
                   ...playActions(ref, playlist.songs, playlist.name),
+                  DownloadButton(
+                    songs: playlist.songs,
+                    isKept: (downloads) => downloads.playlists.containsKey(id),
+                    onKeep: (downloads) => downloads.keepPlaylist(playlist),
+                    onRemove: (downloads) => downloads.removePlaylist(id),
+                  ),
                   if (playlist.isOwnedBy(user))
                     _MoreButton(
                       (position) => showActions(
                         context,
                         position,
-                        playlistActions(context, ref, playlist).sublist(1),
+                        playlistActions(context, ref, playlist, inHeader: true),
                       ),
                     ),
                 ],
@@ -179,9 +198,17 @@ class LikedView extends ConsumerWidget {
       storageKey: storageKey,
       kind: 'Playlist',
       title: 'Liked Songs',
-      art: const LikedCover(radius: 8),
+      art: const SpecialCover(Icons.favorite_rounded, radius: 8),
       color: accentShade(context.accent),
       songs: songs,
+      actions: [
+        DownloadButton(
+          songs: songs,
+          isKept: (downloads) => downloads.liked != null,
+          onKeep: (downloads) => downloads.keepLiked(songs),
+          onRemove: (downloads) => downloads.removeLiked(),
+        ),
+      ],
       empty: const Notice(
         icon: Icons.favorite_border_rounded,
         text: 'Songs you like will appear here',
@@ -189,6 +216,33 @@ class LikedView extends ConsumerWidget {
       ),
     ),
   );
+}
+
+/// Everything that can be played without the server.
+class DownloadsView extends ConsumerWidget {
+  const DownloadsView({super.key, required this.storageKey});
+
+  final int storageKey;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final downloads = ref.watch(downloadsProvider);
+    return _SongsPage(
+      storageKey: storageKey,
+      kind: 'On this computer',
+      title: 'Downloaded',
+      art: const SpecialCover(Icons.download_rounded, radius: 8),
+      color: accentShade(context.accent),
+      songs: downloads.songs.toList(),
+      empty: Notice(
+        icon: Icons.download_for_offline_outlined,
+        text: downloads.totalCount > 0
+            ? 'The first songs are on their way'
+            : 'Nothing is downloaded',
+        detail: 'Press the arrow on the page of a playlist or an album.',
+      ),
+    );
+  }
 }
 
 class GenreView extends ConsumerWidget {
@@ -232,6 +286,7 @@ class _SongsPage extends ConsumerWidget {
     required this.color,
     required this.songs,
     required this.empty,
+    this.actions = const [],
   });
 
   final int storageKey;
@@ -241,6 +296,7 @@ class _SongsPage extends ConsumerWidget {
   final Color color;
   final List<Song> songs;
   final Widget empty;
+  final List<Widget> actions;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => TintedPage(
@@ -261,7 +317,7 @@ class _SongsPage extends ConsumerWidget {
                 ),
               ),
           ],
-          actions: playActions(ref, songs, title),
+          actions: [...playActions(ref, songs, title), ...actions],
         ),
       ),
       if (songs.isEmpty) SliverToBoxAdapter(child: empty),

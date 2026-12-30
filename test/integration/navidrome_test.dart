@@ -15,6 +15,7 @@ import 'package:navify/api/models.dart';
 import 'package:navify/api/server_config.dart';
 import 'package:navify/api/subsonic_client.dart';
 import 'package:navify/data/cover_cache.dart';
+import 'package:navify/data/downloads.dart';
 import 'package:navify/data/json_file.dart';
 import 'package:navify/player/mpv_player_engine.dart';
 import 'package:navify/player/player_controller.dart';
@@ -152,11 +153,73 @@ void main() {
     expect((await client.starred()).songs, isEmpty);
   });
 
+  test('downloads an album and plays it without the server', () async {
+    final dir = await Directory.systemTemp.createTemp('navify');
+    addTearDown(() => dir.delete(recursive: true));
+    final downloads = Downloads(Directory('${dir.path}/downloads'));
+    final library = ServerLibrary(
+      CoverCache(Directory('${dir.path}/covers'), maxBytes: 1 << 20),
+      downloads,
+    )..client = client;
+    final album = await client.album((await client.allAlbums()).first.id);
+    downloads
+      ..source = library
+      ..open(client.config)
+      ..keepAlbum(album);
+    for (var i = 0; i < 100 && downloads.readyCount < album.songs.length; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    expect(downloads.readyCount, album.songs.length);
+    expect(downloads.cover(album.songs.first.coverArt!, 800), isNotNull);
+
+    // From here on nothing can come from the server.
+    library
+      ..client = null
+      ..isOffline = true;
+    final engine = await MpvPlayerEngine.create();
+    await engine.player.setRawProperty('ao', 'null');
+    final player = PlayerController(
+      engine: engine,
+      source: library,
+      scrobbler: Scrobbler(
+        (id, {required submission, time}) async =>
+            throw const ApiError(ApiErrorKind.unreachable),
+        JsonFile(File('${dir.path}/scrobbles.json')),
+      ),
+      queueFile: JsonFile(File('${dir.path}/queue.json')),
+      positionFile: JsonFile(File('${dir.path}/position.json')),
+    );
+    addTearDown(() async {
+      player.dispose();
+      await engine.dispose();
+    });
+    final errors = <String>[];
+    player.errors.listen(errors.add);
+    await player.playSongs(album.songs, source: album.name);
+    // Into the second song, so the change between files is covered too.
+    for (
+      var i = 0;
+      i < 200 &&
+          (player.current?.id != album.songs[1].id ||
+              player.position.value < const Duration(seconds: 1));
+      i++
+    ) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    expect(player.current?.id, album.songs[1].id);
+    expect(
+      player.position.value,
+      greaterThanOrEqualTo(const Duration(seconds: 1)),
+    );
+    expect(errors, isEmpty);
+  });
+
   test('plays an album from the server and counts each song once', () async {
     final dir = await Directory.systemTemp.createTemp('navify');
     addTearDown(() => dir.delete(recursive: true));
     final library = ServerLibrary(
       CoverCache(Directory('${dir.path}/covers'), maxBytes: 1 << 20),
+      Downloads(dir),
     )..client = client;
     final engine = await MpvPlayerEngine.create();
     await engine.player.setRawProperty('ao', 'null');

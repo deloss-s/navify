@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart' show FocusNode, immutable;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 
+import '../data/downloads.dart';
 import '../data/settings.dart';
 import '../player/player_controller.dart';
 import 'session.dart';
@@ -32,6 +33,7 @@ class SettingsNotifier extends Notifier<Settings> {
       services.covers.maxBytes = state.coverCacheMegabytes * 1024 * 1024;
       unawaited(services.covers.trim());
     }
+    services.library.downloadQuality = state.downloadQuality;
     if (state.volume != before.volume) {
       unawaited(services.player.setVolume(state.volume));
     }
@@ -48,6 +50,10 @@ class SettingsNotifier extends Notifier<Settings> {
 
 final playerProvider = ChangeNotifierProvider<PlayerController>(
   (ref) => ref.read(servicesProvider).player,
+);
+
+final downloadsProvider = ChangeNotifierProvider<Downloads>(
+  (ref) => ref.read(servicesProvider).downloads,
 );
 
 /// A page in the middle of the window.
@@ -70,6 +76,10 @@ class SettingsPage extends AppPage {
 
 class LikedPage extends AppPage {
   const LikedPage();
+}
+
+class DownloadsPage extends AppPage {
+  const DownloadsPage();
 }
 
 class AlbumPage extends AppPage {

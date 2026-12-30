@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../api/models.dart';
-import '../../state/session.dart';
+import '../../state/library.dart';
 import '../../state/ui_state.dart';
 import '../theme.dart';
 import 'common.dart';
@@ -140,17 +140,13 @@ Widget playlistCard(WidgetRef ref, Playlist playlist, String user) => MediaCard(
 
 Future<void> playAlbum(WidgetRef ref, String id) => attempt(() async {
   final player = ref.read(playerProvider);
-  final album = await ref
-      .read(sessionProvider.notifier)
-      .run((client) => client.album(id));
+  final album = await ref.read(fetchProvider).album(id);
   await player.playSongs(album.songs, source: album.name);
 });
 
 Future<void> playPlaylist(WidgetRef ref, String id) => attempt(() async {
   final player = ref.read(playerProvider);
-  final playlist = await ref
-      .read(sessionProvider.notifier)
-      .run((client) => client.playlist(id));
+  final playlist = await ref.read(fetchProvider).playlist(id);
   await player.playSongs(playlist.songs, source: playlist.name);
 });
 

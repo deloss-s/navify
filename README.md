@@ -40,6 +40,15 @@ In lists, a double click plays from that song on, ⇧ and ⌘ select several, an
 
 The accent color is in Settings.
 
+## Listen offline
+
+The arrow on the page of a playlist, an album or Liked Songs downloads it to this computer. Single songs and playlists have **Download** in their menus. Without the server Navify shows what is downloaded and plays it, and reports the listens once the server is back.
+
+- Downloaded playlists and Liked Songs follow changes on the server while Navify is connected.
+- **Downloaded** in the library lists all songs on this computer. Their quality and the space they take are in Settings.
+- Signing out deletes the downloads.
+- Lyrics and changes of playlists and likes need the server.
+
 ## Develop on macOS
 
 You need a Mac with Apple Silicon and:

@@ -135,6 +135,13 @@ class FakeServer {
     final id = parameters['id']?.first;
     final token = parameters['t']?.first;
     final good = token == null || token == _token(parameters['s']!.first);
+    if (good && method == 'stream') {
+      return http.Response.bytes(
+        [1, 2, 3],
+        200,
+        headers: {'content-type': 'audio/mpeg'},
+      );
+    }
     final Json body = !good
         ? {
             'error': {'code': 40, 'message': 'no'},

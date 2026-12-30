@@ -131,7 +131,40 @@ class Album {
   final Duration duration;
   final bool starred;
   final List<Song> songs;
+
+  /// The same album with only [songs] in it.
+  Album withSongs(List<Song> songs) => Album(
+    id: id,
+    name: name,
+    artist: artist,
+    artistId: artistId,
+    coverArt: coverArt,
+    year: year,
+    created: created,
+    songCount: songs.length,
+    duration: _length(songs),
+    starred: starred,
+    songs: songs,
+  );
+
+  /// The same shape as the server's.
+  Json toJson() => {
+    'id': id,
+    'name': name,
+    'artist': artist,
+    'artistId': ?artistId,
+    'coverArt': ?coverArt,
+    'year': ?year,
+    'created': ?created?.toIso8601String(),
+    'songCount': songCount,
+    'duration': duration.inSeconds,
+    if (starred) 'starred': '',
+    'song': [for (final song in songs) song.toJson()],
+  };
 }
+
+Duration _length(List<Song> songs) =>
+    songs.fold(Duration.zero, (sum, song) => sum + song.duration);
 
 class Artist {
   const Artist({
@@ -211,9 +244,12 @@ class Playlist {
     readOnly: json['readonly'] == true,
     // The server keeps the ID when the picture changes. With the time of the
     // change it is never mistaken for the old one.
-    coverArt: json['coverArt'] == null
-        ? null
-        : '${json['coverArt']}$coverVersionMark${json['changed'] ?? ''}',
+    coverArt: switch (json['coverArt']) {
+      null => null,
+      // From [toJson], which keeps the version.
+      final String id when id.contains(coverVersionMark) => id,
+      final id => '$id$coverVersionMark${json['changed'] ?? ''}',
+    },
     created: _date(json['created']),
     changed: _date(json['changed']),
     songCount: _int(json['songCount']) ?? 0,
@@ -232,6 +268,36 @@ class Playlist {
   final int songCount;
   final Duration duration;
   final List<Song> songs;
+
+  /// The same playlist with only [songs] in it.
+  Playlist withSongs(List<Song> songs) => Playlist(
+    id: id,
+    name: name,
+    comment: comment,
+    owner: owner,
+    readOnly: readOnly,
+    coverArt: coverArt,
+    created: created,
+    changed: changed,
+    songCount: songs.length,
+    duration: _length(songs),
+    songs: songs,
+  );
+
+  /// The same shape as the server's.
+  Json toJson() => {
+    'id': id,
+    'name': name,
+    'comment': comment,
+    'owner': owner,
+    'readonly': readOnly,
+    'coverArt': ?coverArt,
+    'created': ?created?.toIso8601String(),
+    'changed': ?changed?.toIso8601String(),
+    'songCount': songCount,
+    'duration': duration.inSeconds,
+    'entry': [for (final song in songs) song.toJson()],
+  };
 
   bool isOwnedBy(String user) =>
       owner.isEmpty || owner.toLowerCase() == user.toLowerCase();

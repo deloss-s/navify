@@ -6,6 +6,7 @@ import '../api/models.dart';
 import '../api/subsonic_client.dart';
 import '../data/cover_cache.dart';
 import '../data/credentials.dart';
+import '../data/downloads.dart';
 import '../data/json_file.dart';
 import '../data/settings.dart';
 import '../platform/platform_services.dart';
@@ -21,6 +22,7 @@ class AppServices {
     required this.settings,
     required this.credentials,
     required this.covers,
+    required this.downloads,
     required this.library,
     required this.scrobbler,
     required this.player,
@@ -37,7 +39,11 @@ class AppServices {
       Directory('${platform.cacheDirectory.path}/covers'),
       maxBytes: settings.coverCacheMegabytes * 1024 * 1024,
     );
-    final library = ServerLibrary(covers);
+    final downloads = Downloads(
+      Directory('${platform.dataDirectory.path}/downloads'),
+    );
+    final library = ServerLibrary(covers, downloads)
+      ..downloadQuality = settings.downloadQuality;
     final scrobbler = Scrobbler(
       library.scrobble,
       JsonFile(data('scrobbles.json')),
@@ -48,6 +54,7 @@ class AppServices {
       settings: settings,
       credentials: CredentialStore(platform.secrets),
       covers: covers,
+      downloads: downloads,
       library: library,
       scrobbler: scrobbler,
       player: PlayerController(
@@ -70,14 +77,15 @@ class AppServices {
   final Settings settings;
   final CredentialStore credentials;
   final CoverCache covers;
+  final Downloads downloads;
   final ServerLibrary library;
   final Scrobbler scrobbler;
   final PlayerController player;
 }
 
 /// Connects the player and the covers to whichever server is signed in.
-class ServerLibrary implements PlayerSource {
-  ServerLibrary(this._covers);
+class ServerLibrary implements PlayerSource, DownloadSource {
+  ServerLibrary(this._covers, this._downloads);
 
   /// Covers are downloaded in a few sizes only, so that places which show them
   /// slightly differently share files.
@@ -90,6 +98,12 @@ class ServerLibrary implements PlayerSource {
   static const systemCover = 256;
 
   final CoverCache _covers;
+  final Downloads _downloads;
+  Quality downloadQuality = Quality.original;
+
+  @override
+  bool isOffline = false;
+
   SubsonicClient? client;
 
   SubsonicClient get _signedIn => client ?? (throw StateError('Signed out'));
@@ -100,7 +114,25 @@ class ServerLibrary implements PlayerSource {
     DateTime? time,
   }) => _signedIn.scrobble(id, submission: submission, time: time);
 
-  Future<File> cover(String id, int size) => _covers.get(id, size, _load);
+  Future<File> cover(String id, int size) async =>
+      _downloads.cover(id, size) ?? await _covers.get(id, size, _load);
+
+  @override
+  Future<Uint8List> downloadCover(String id, int size) => _load(id, size);
+
+  @override
+  Future<void> downloadSong(Song song, File target, Future<void> abort) =>
+      _signedIn.download(
+        song.id,
+        target,
+        abort: abort,
+        transcodeTo: SubsonicClient.needsTranscoding(song, downloadQuality)
+            ? downloadQuality.bitRate
+            : null,
+      );
+
+  @override
+  Uri? localUrl(String id) => _downloads.song(id)?.absolute.uri;
 
   Future<Uint8List> _load(String id, int size) async {
     final plain = id.split(coverVersionMark).first;

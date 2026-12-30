@@ -44,6 +44,7 @@ class _HomeViewState extends ConsumerState<HomeView> {
     };
     final playlists = ref.watch(playlistsProvider);
     final user = ref.watch(sessionProvider.select((s) => s.username));
+    final offline = ref.watch(sessionProvider.select((s) => s.offline));
     final all = [...rows.values, playlists];
 
     final failed = all.where((value) => value.hasError && !value.hasValue);
@@ -78,7 +79,12 @@ class _HomeViewState extends ConsumerState<HomeView> {
             if (value.isLoading || (value.value?.isNotEmpty ?? false))
               CardRow(
                 key: PageStorageKey(type),
-                title: _rows[type]!,
+                title:
+                    offline &&
+                        type == 'newest' &&
+                        rows['recent']!.value?.isEmpty == true
+                    ? 'Downloaded albums'
+                    : _rows[type]!,
                 cards: [
                   for (final album in value.value ?? const [])
                     albumCard(ref, album),

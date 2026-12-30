@@ -38,6 +38,7 @@ class _NavifyAppState extends ConsumerState<NavifyApp> {
   late final _services = ref.read(servicesProvider);
   late final StreamSubscription<MenuCommand> _commands;
   late final StreamSubscription<String> _errors;
+  late final StreamSubscription<String> _problems;
   late final AppLifecycleListener _lifecycle;
   bool _typing = false;
 
@@ -46,6 +47,7 @@ class _NavifyAppState extends ConsumerState<NavifyApp> {
     super.initState();
     _commands = _services.platform.menuCommands.listen(_run);
     _errors = _services.player.errors.listen(showMessage);
+    _problems = _services.downloads.problems.listen(showMessage);
     _lifecycle = AppLifecycleListener(
       onExitRequested: () async {
         await _services.player.savePosition();
@@ -61,6 +63,7 @@ class _NavifyAppState extends ConsumerState<NavifyApp> {
   void dispose() {
     unawaited(_commands.cancel());
     unawaited(_errors.cancel());
+    unawaited(_problems.cancel());
     _lifecycle.dispose();
     FocusManager.instance.removeListener(_onFocus);
     super.dispose();

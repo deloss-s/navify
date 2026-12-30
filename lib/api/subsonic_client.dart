@@ -272,6 +272,41 @@ class SubsonicClient {
     },
   });
 
+  /// Writes the whole song into [target]. Completing [abort] stops it. Throws
+  /// [FileSystemException] when the file cannot be written.
+  Future<void> download(
+    String id,
+    File target, {
+    int? transcodeTo,
+    Future<void>? abort,
+  }) => _guarded(() async {
+    final request = http.AbortableRequest(
+      'GET',
+      streamUrl(id, transcodeTo: transcodeTo),
+      abortTrigger: abort,
+    )..headers['user-agent'] = appName;
+    final response = await _http.send(request).timeout(_timeout);
+    final type = response.headers['content-type'] ?? '';
+    if (response.statusCode != 200 ||
+        type.contains('json') ||
+        type.startsWith('text/')) {
+      _parse(_checked(await http.Response.fromStream(response)));
+      throw const ApiError(ApiErrorKind.server, 'No sound in the answer');
+    }
+    final file = await target.open(mode: FileMode.write);
+    try {
+      // The time is counted between pieces, not for the whole song.
+      await for (final piece in response.stream.timeout(_timeout)) {
+        await file.writeFrom(piece);
+      }
+      if (await file.length() == 0) {
+        throw const ApiError(ApiErrorKind.server, 'The song is empty');
+      }
+    } finally {
+      await file.close();
+    }
+  });
+
   /// Throws [ApiErrorKind.notFound] when there is no cover, or none yet: the
   /// server draws those of playlists a moment after a change. Until then it
   /// sends a picture of its own, marked as not to be kept.
@@ -398,13 +433,23 @@ class SubsonicClient {
 
   Future<http.Response> _send(http.BaseRequest request) async {
     request.headers['user-agent'] = appName;
-    final http.Response response;
-    // Rethrown without the original: its text has the URL with the token.
+    return _checked(
+      await _guarded(
+        () => _http
+            .send(request)
+            .then(http.Response.fromStream)
+            .timeout(_timeout),
+      ),
+    );
+  }
+
+  /// Turns failures of the network into [ApiError]. The originals are dropped:
+  /// their text has the URL with the token.
+  Future<T> _guarded<T>(Future<T> Function() work) async {
     try {
-      response = await _http
-          .send(request)
-          .then(http.Response.fromStream)
-          .timeout(_timeout);
+      return await work();
+    } on FileSystemException {
+      rethrow; // Not the network.
     } on TlsException {
       throw const ApiError(ApiErrorKind.certificate);
     } on http.RequestAbortedException {
@@ -416,17 +461,19 @@ class SubsonicClient {
     } on TimeoutException {
       throw const ApiError(ApiErrorKind.unreachable);
     }
-    return switch (response.statusCode) {
-      401 => throw const ApiError(ApiErrorKind.badCredentials),
-      403 => throw const ApiError(ApiErrorKind.forbidden),
-      429 || >= 500 => throw ApiError(
-        ApiErrorKind.server,
-        'HTTP ${response.statusCode}',
-      ),
-      404 || 405 => throw const ApiError(ApiErrorKind.notNavidrome),
-      _ => response,
-    };
   }
+
+  http.Response _checked(http.Response response) =>
+      switch (response.statusCode) {
+        401 => throw const ApiError(ApiErrorKind.badCredentials),
+        403 => throw const ApiError(ApiErrorKind.forbidden),
+        429 || >= 500 => throw ApiError(
+          ApiErrorKind.server,
+          'HTTP ${response.statusCode}',
+        ),
+        404 || 405 => throw const ApiError(ApiErrorKind.notNavidrome),
+        _ => response,
+      };
 
   /// Unwraps `subsonic-response`. Errors arrive in it with HTTP code 200.
   Json _parse(http.Response response) {

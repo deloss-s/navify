@@ -21,6 +21,7 @@ abstract final class AppColors {
 /// Ready-made accents. The first one is the default.
 const accentPresets = {
   'Coral': Color(Settings.defaultAccent),
+  'Green': Color(0xFF1ED760),
   'Amber': Color(0xFFFFC857),
   'Lime': Color(0xFFC9E265),
   'Mint': Color(0xFF7FE0C3),

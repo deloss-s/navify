@@ -12,6 +12,7 @@ import 'theme.dart';
 import 'widgets/common.dart';
 import 'widgets/cover.dart';
 import 'widgets/cover_editor.dart';
+import 'widgets/download_button.dart';
 import 'widgets/media_card.dart';
 import 'widgets/playlist_actions.dart';
 import 'widgets/song_menu.dart';
@@ -55,7 +56,7 @@ class _Entry {
     this.cover,
     this.icon = Icons.album_rounded,
     this.round = false,
-    this.liked = false,
+    this.special = '',
     this.added,
     this.artist = '',
     this.playlist,
@@ -66,7 +67,15 @@ class _Entry {
     title: 'Liked Songs',
     subtitle: 'Songs you liked',
     page: LikedPage(),
-    liked: true,
+    special: 'liked',
+    icon: Icons.favorite_rounded,
+  );
+  static const downloaded = _Entry(
+    title: 'Downloaded',
+    subtitle: 'On this computer',
+    page: DownloadsPage(),
+    special: 'downloaded',
+    icon: Icons.download_rounded,
   );
 
   final String title;
@@ -76,15 +85,15 @@ class _Entry {
   final IconData icon;
   final bool round;
 
-  /// The list of liked songs, which has a heart for a cover.
-  final bool liked;
+  /// The name of a list that the app makes itself. Its cover is the icon.
+  final String special;
   final DateTime? added;
   final String artist;
   final Playlist? playlist;
   final VoidCallback? onPlay;
 
   /// The name of a playlist in the settings.
-  String get id => playlist?.id ?? 'liked';
+  String get id => playlist?.id ?? special;
 }
 
 /// Your Library: everything on the server, on the left side of the window.
@@ -203,14 +212,15 @@ class _SidebarState extends ConsumerState<Sidebar> {
                   entry.artist.toLowerCase().contains(query))
           entry,
     ];
-    final withLiked =
-        _filter == LibraryFilter.playlists &&
-        query.isEmpty &&
-        !hidden.contains(_Entry.likedSongs.id);
+    final special = [
+      if (_filter == LibraryFilter.playlists && query.isEmpty)
+        for (final entry in _special())
+          if (!hidden.contains(entry.id)) entry,
+    ];
     final old = DateTime(0);
     switch (_sorts[_filter]!) {
       case LibrarySort.custom:
-        return _inMyOrder([if (withLiked) _Entry.likedSongs, ...shown], order);
+        return _inMyOrder([...special, ...shown], order);
       case LibrarySort.name:
         shown.sort(_byName);
       case LibrarySort.recent:
@@ -223,17 +233,30 @@ class _SidebarState extends ConsumerState<Sidebar> {
           return byArtist != 0 ? byArtist : _byName(a, b);
         });
     }
-    return [if (withLiked) _Entry.likedSongs, ...shown];
+    return [...special, ...shown];
   }
+
+  /// Downloaded songs get a line once there are any.
+  List<_Entry> _special() => [
+    _Entry.likedSongs,
+    if (ref.watch(downloadsProvider.select((d) => d.totalCount > 0)))
+      _Entry.downloaded,
+  ];
 
   static int _byName(_Entry a, _Entry b) =>
       a.title.toLowerCase().compareTo(b.title.toLowerCase());
 
-  /// Playlists without a place yet come last, by name. Liked Songs come first.
+  /// Playlists without a place yet come last, by name. Liked and downloaded
+  /// songs come first.
   static List<_Entry> _inMyOrder(List<_Entry> entries, List<String> order) {
     final places = {for (final (i, id) in order.indexed) id: i};
     int place(_Entry entry) =>
-        places[entry.id] ?? (entry.liked ? -1 : order.length);
+        places[entry.id] ??
+        switch (entry.special) {
+          'liked' => -2,
+          'downloaded' => -1,
+          _ => order.length,
+        };
     return [...entries]..sort((a, b) {
       final byPlace = place(a).compareTo(place(b));
       return byPlace != 0 ? byPlace : _byName(a, b);
@@ -246,7 +269,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
       settingsProvider.select((s) => (s.playlistOrder, s.hiddenPlaylists)),
     );
     final change = ref.read(settingsProvider.notifier).change;
-    final all = _inMyOrder([_Entry.likedSongs, ...playlists], order);
+    final all = _inMyOrder([..._special(), ...playlists], order);
     return ReorderableListView.builder(
       padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
       buildDefaultDragHandles: false,
@@ -283,8 +306,8 @@ class _SidebarState extends ConsumerState<Sidebar> {
                           const SizedBox(width: 6),
                           SizedBox.square(
                             dimension: 40,
-                            child: entry.liked
-                                ? const LikedCover()
+                            child: entry.special.isNotEmpty
+                                ? SpecialCover(entry.icon)
                                 : Cover(entry.cover, icon: entry.icon),
                           ),
                           const SizedBox(width: 10),
@@ -549,8 +572,8 @@ class _EntryViewState extends ConsumerState<_EntryView> {
     );
     void show() => ref.read(historyProvider.notifier).open(entry.page);
 
-    final cover = entry.liked
-        ? const LikedCover()
+    final cover = entry.special.isNotEmpty
+        ? SpecialCover(entry.icon)
         : Cover(entry.cover, icon: entry.icon, round: entry.round);
     final title = Text(
       entry.title,
@@ -561,11 +584,38 @@ class _EntryViewState extends ConsumerState<_EntryView> {
         color: open ? context.accent : null,
       ),
     );
-    final subtitle = Text(
-      entry.subtitle,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: theme.bodySmall,
+    // "3 of 12 songs" while they are being downloaded.
+    final (kept, ready, total) = ref.watch(
+      downloadsProvider.select((downloads) {
+        final downloaded = entry.page is DownloadsPage;
+        return (
+          switch (entry.page) {
+            PlaylistPage(:final id) => downloads.playlists.containsKey(id),
+            AlbumPage(:final id) => downloads.albums.containsKey(id),
+            LikedPage() => downloads.liked != null,
+            _ => false,
+          },
+          downloaded ? downloads.readyCount : 0,
+          downloaded ? downloads.totalCount : 0,
+        );
+      }),
+    );
+    final subtitle = Row(
+      children: [
+        if (kept) const DownloadedMark(),
+        Expanded(
+          child: Text(
+            total == 0
+                ? entry.subtitle
+                : ready == total
+                ? count(total, 'song')
+                : '$ready of ${count(total, 'song')}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.bodySmall,
+          ),
+        ),
+      ],
     );
     final content = switch (widget.shape) {
       _Shape.cover => Tooltip(
@@ -674,14 +724,16 @@ class _EntryViewState extends ConsumerState<_EntryView> {
     (ArtistPage(:final id), ArtistPage(id: final other)) => id == other,
     (PlaylistPage(:final id), PlaylistPage(id: final other)) => id == other,
     (LikedPage(), LikedPage()) => true,
+    (DownloadsPage(), DownloadsPage()) => true,
     _ => false,
   };
 }
 
-/// The cover of Liked Songs.
-class LikedCover extends StatelessWidget {
-  const LikedCover({super.key, this.radius = 4});
+/// The cover of a list that the app makes itself.
+class SpecialCover extends StatelessWidget {
+  const SpecialCover(this.icon, {super.key, this.radius = 4});
 
+  final IconData icon;
   final double radius;
 
   @override
@@ -696,12 +748,10 @@ class LikedCover extends StatelessWidget {
           colors: [context.accent, accentShade(context.accent)],
         ),
       ),
-      child: const FractionallySizedBox(
+      child: FractionallySizedBox(
         widthFactor: 0.45,
         heightFactor: 0.45,
-        child: FittedBox(
-          child: Icon(Icons.favorite_rounded, color: AppColors.text),
-        ),
+        child: FittedBox(child: Icon(icon, color: AppColors.text)),
       ),
     ),
   );

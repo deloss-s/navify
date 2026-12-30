@@ -24,6 +24,7 @@ class Settings {
     this.panelOpen = true,
     this.libraryGrid = false,
     this.accent = defaultAccent,
+    this.downloadQuality = Quality.original,
     this.playlistOrder = const [],
     this.hiddenPlaylists = const {},
   });
@@ -55,6 +56,7 @@ class Settings {
       panelWidth: number(json['panelWidth'], 320, minPanelWidth, maxPanelWidth),
       panelOpen: json['panelOpen'] != false,
       libraryGrid: json['libraryGrid'] == true,
+      downloadQuality: byName(Quality.values, json['downloadQuality']),
       accent: json['accent'] is int ? json['accent'] as int : defaultAccent,
       playlistOrder: [...strings(json['playlistOrder'])],
       hiddenPlaylists: {...strings(json['hiddenPlaylists'])},
@@ -79,6 +81,9 @@ class Settings {
   final bool panelOpen;
   final bool libraryGrid;
 
+  /// Applies to songs downloaded from then on.
+  final Quality downloadQuality;
+
   /// The main color, as 0xAARRGGBB.
   final int accent;
 
@@ -98,6 +103,7 @@ class Settings {
     'panelOpen': panelOpen,
     'libraryGrid': libraryGrid,
     'accent': accent,
+    'downloadQuality': downloadQuality.name,
     'playlistOrder': playlistOrder,
     'hiddenPlaylists': [...hiddenPlaylists],
   };
@@ -113,6 +119,7 @@ class Settings {
     bool? panelOpen,
     bool? libraryGrid,
     int? accent,
+    Quality? downloadQuality,
     List<String>? playlistOrder,
     Set<String>? hiddenPlaylists,
   }) => Settings(
@@ -126,6 +133,7 @@ class Settings {
     panelOpen: panelOpen ?? this.panelOpen,
     libraryGrid: libraryGrid ?? this.libraryGrid,
     accent: accent ?? this.accent,
+    downloadQuality: downloadQuality ?? this.downloadQuality,
     playlistOrder: playlistOrder ?? this.playlistOrder,
     hiddenPlaylists: hiddenPlaylists ?? this.hiddenPlaylists,
   );

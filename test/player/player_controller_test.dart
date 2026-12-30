@@ -45,8 +45,16 @@ void main() {
   });
   tearDown(() async {
     player.dispose();
-    await settle();
-    await dir.delete(recursive: true);
+    // Writes of the queue may still be on their way.
+    for (var tries = 0; dir.existsSync(); tries++) {
+      await settle();
+      try {
+        dir.deleteSync(recursive: true);
+      } on FileSystemException {
+        if (tries == 20) rethrow;
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+    }
   });
 
   test('opens the song together with the one after it', () async {
@@ -54,6 +62,50 @@ void main() {
     expect('${engine.track.url}', 'test:s1');
     expect('${engine.next!.url}', 'test:s2');
     expect(player.isPlaying, isTrue);
+  });
+
+  group('downloaded songs', () {
+    test('play from their files, never converted', () async {
+      player.dispose();
+      player = create(quality: Quality.values.last);
+      source.local.addAll(['s0', 's1']);
+      await player.playSongs([
+        for (var i = 0; i < 3; i++) song(i, bitRate: 900),
+      ], source: 'Album');
+      expect('${engine.track.url}', 'file:///music/s0');
+      expect('${engine.next!.url}', 'file:///music/s1');
+      engine.eventSink.add(EngineEvent.advanced);
+      await settle();
+      expect('${engine.next!.url}', startsWith('test:s2?kbps='));
+    });
+
+    test('are the only ones to play without the server', () async {
+      source
+        ..isOffline = true
+        ..local.addAll(['s1', 's2']);
+      await player.playSongs(songs(3), index: 0, source: 'Album');
+      await settle();
+      expect(engine.opened, isEmpty);
+      expect(errors, hasLength(1));
+
+      await player.playSongs(songs(3), source: 'Album');
+      expect('${engine.track.url}', 'file:///music/s1');
+      await player.playSongs(songs(4), index: 2, source: 'Album');
+      expect('${engine.track.url}', 'file:///music/s2');
+      expect(engine.next, isNull);
+
+      source.local.clear();
+      await player.playSongs(songs(3), source: 'Album');
+      await settle();
+      expect(errors, hasLength(2));
+    });
+
+    test('replace the next stream when the network goes', () async {
+      await player.playSongs(songs(2), source: 'Album');
+      source.local.add('s1');
+      player.preferLocalNext();
+      expect('${engine.next!.url}', 'file:///music/s1');
+    });
   });
 
   test('follows the engine to the next song without opening it', () async {

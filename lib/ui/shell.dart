@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/settings.dart';
+import '../state/library.dart';
 import '../state/ui_state.dart';
 import 'pages/artist_page.dart';
 import 'pages/collection_pages.dart';
@@ -28,6 +29,14 @@ class Shell extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
+    // Loading these brings downloads up to date, so they stay loaded.
+    final (playlists, liked) = ref.watch(
+      downloadsProvider.select(
+        (d) => (d.playlists.isNotEmpty, d.liked != null),
+      ),
+    );
+    if (playlists) ref.listen(playlistsProvider, (_, _) {});
+    if (liked) ref.listen(starredProvider, (_, _) {});
     final change = ref.read(settingsProvider.notifier).change;
     return Scaffold(
       body: Column(
@@ -139,6 +148,7 @@ class _CurrentPage extends ConsumerWidget {
         HomePage() => HomeView(storageKey: key),
         SearchPage() => SearchView(storageKey: key),
         SettingsPage() => const SettingsView(),
+        DownloadsPage() => DownloadsView(storageKey: key),
         LikedPage() => LikedView(storageKey: key),
         AlbumPage(:final id) => AlbumView(id, storageKey: key),
         ArtistPage(:final id) => ArtistView(id, storageKey: key),

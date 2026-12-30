@@ -1,11 +1,15 @@
 import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
 import '../api/api_error.dart';
+import '../api/models.dart';
 import '../api/server_config.dart';
 import '../api/subsonic_client.dart';
+import '../data/downloads.dart';
 import '../platform/platform_services.dart';
 import 'app_services.dart';
 
@@ -51,6 +55,9 @@ class SessionNotifier extends Notifier<Session> {
   static const _firstPause = Duration(seconds: 1);
   static const _longestPause = Duration(minutes: 1);
 
+  /// Without an answer in this time downloaded music is shown.
+  static const _patience = Duration(seconds: 5);
+
   SubsonicClient? _client;
 
   /// Completes when the server has answered the first request.
@@ -91,10 +98,14 @@ class SessionNotifier extends Notifier<Session> {
     _use(client);
     _connected = Future.value();
     state = Session(config: config, epoch: state.epoch + 1);
+    _services.downloads.resume();
+    unawaited(_services.downloads.deleteOthers());
     return warning;
   }
 
-  /// Forgets the user: password, queue, covers and unsent listens.
+  /// Forgets the user: password, queue, covers, downloads and unsent listens.
+  /// With a [message] it was not the user's wish, and downloads stay for when
+  /// they are back.
   Future<void> signOut({String? message}) async {
     _reconnect?.cancel();
     if (message == null && !state.offline) {
@@ -108,6 +119,9 @@ class SessionNotifier extends Notifier<Session> {
     _client?.close();
     _client = null;
     _services.library.client = null;
+    message == null
+        ? await _services.downloads.clear()
+        : _services.downloads.close();
     await _services.scrobbler.clear();
     await _services.covers.clear();
     try {
@@ -124,7 +138,10 @@ class SessionNotifier extends Notifier<Session> {
     final client = _client;
     if (client == null) throw const ApiError(ApiErrorKind.cancelled);
     try {
-      final connected = _connected ??= client.connect();
+      final connected = _connected ??= client.connect().timeout(
+        _patience,
+        onTimeout: () => throw const ApiError(ApiErrorKind.unreachable),
+      );
       try {
         await connected;
       } on ApiError {
@@ -152,6 +169,7 @@ class SessionNotifier extends Notifier<Session> {
   Future<void> _start() async {
     try {
       await run((client) async {});
+      _services.downloads.resume();
       await _services.scrobbler.flush();
     } on ApiError {
       // The session already shows it.
@@ -169,6 +187,8 @@ class SessionNotifier extends Notifier<Session> {
           epoch: state.epoch,
           offline: true,
         );
+        _services.library.isOffline = true;
+        _services.player.preferLocalNext();
       }
       if (_reconnect?.isActive != true) {
         _reconnect = Timer(_pause, _tryAgain);
@@ -195,7 +215,9 @@ class SessionNotifier extends Notifier<Session> {
     }
     if (!identical(client, _client)) return;
     _connected = Future.value();
+    _services.library.isOffline = false;
     state = Session(config: state.config, epoch: state.epoch + 1);
+    _services.downloads.resume();
     unawaited(_services.scrobbler.flush());
     if (_services.player.isWaiting) unawaited(_services.player.retry());
   }
@@ -207,6 +229,29 @@ class SessionNotifier extends Notifier<Session> {
     _client?.close();
     _client = client;
     _connected = null;
-    _services.library.client = client;
+    _services.library
+      ..client = client
+      ..isOffline = false;
+    _services.downloads
+      ..source = _DownloadsInSession(this)
+      ..open(client.config);
   }
+}
+
+/// Downloads through the session, which then notices when the server is gone
+/// or refuses the password.
+class _DownloadsInSession implements DownloadSource {
+  const _DownloadsInSession(this._session);
+
+  final SessionNotifier _session;
+
+  DownloadSource get _library => _session._services.library;
+
+  @override
+  Future<void> downloadSong(Song song, File target, Future<void> abort) =>
+      _session.run((_) => _library.downloadSong(song, target, abort));
+
+  @override
+  Future<Uint8List> downloadCover(String id, int size) =>
+      _session.run((_) => _library.downloadCover(id, size));
 }

@@ -15,6 +15,12 @@ import 'scrobbler.dart';
 abstract interface class PlayerSource {
   Uri streamUrl(String id, {int? transcodeTo, Duration offset});
 
+  /// The downloaded song, or null.
+  Uri? localUrl(String id);
+
+  /// Whether only downloaded songs can be played now.
+  bool get isOffline;
+
   /// Whether [streamUrl] honours the offset for converted streams.
   bool get canSeekTranscoded;
 
@@ -128,19 +134,37 @@ class PlayerController extends ChangeNotifier {
 
   // Playback
 
+  /// Starts with the song at [index], or with the first that can be played.
+  /// Without the server only downloaded songs get into the queue.
   Future<void> playSongs(
     List<Song> songs, {
-    int index = 0,
+    int? index,
     required String source,
   }) async {
     if (songs.isEmpty) return;
-    _queue.load(songs, index: index, source: source);
+    var start = index ?? 0;
+    if (_source.isOffline) {
+      if (index != null && !_isLocal(songs[index])) {
+        _errors.add('Offline: "${songs[index].title}" is not downloaded.');
+        return;
+      }
+      start = songs.take(start).where(_isLocal).length;
+      songs = songs.where(_isLocal).toList();
+      if (songs.isEmpty) {
+        _errors.add('Offline: none of these songs is downloaded.');
+        return;
+      }
+    }
+    _queue.load(songs, index: start, source: source);
     _failures = 0;
     await _openCurrent();
   }
 
   /// Turns shuffle on and starts with a random song.
   Future<void> playShuffled(List<Song> songs, {required String source}) async {
+    if (_source.isOffline && songs.any(_isLocal)) {
+      songs = songs.where(_isLocal).toList();
+    }
     if (songs.isEmpty) return;
     _queue.setShuffle(true);
     await playSongs(
@@ -231,6 +255,15 @@ class PlayerController extends ChangeNotifier {
     if (_opened) await _engine.setNext(_prepareNext());
   }
 
+  /// Replaces the stream of the next song by its file, if it was downloaded
+  /// in the meantime.
+  void preferLocalNext() {
+    final next = _queue.peekNext();
+    if (_opened && next != null && _isLocal(next.song)) {
+      unawaited(_engine.setNext(_prepareNext()));
+    }
+  }
+
   // Queue
 
   void toggleShuffle() => _changeQueue(() => _queue.setShuffle(!shuffle));
@@ -288,6 +321,14 @@ class PlayerController extends ChangeNotifier {
 
   // Inside
 
+  bool _isLocal(Song song) => _source.localUrl(song.id) != null;
+
+  /// The kbps to convert [song] to, or null to play it as it is.
+  int? _limit(Song song) =>
+      !_isLocal(song) && SubsonicClient.needsTranscoding(song, _quality)
+      ? _quality.bitRate
+      : null;
+
   void _addToQueue(List<Song> songs, void Function(List<Song>) add) {
     if (songs.isEmpty) return;
     if (current != null) return _changeQueue(() => add(songs));
@@ -308,13 +349,10 @@ class PlayerController extends ChangeNotifier {
     final song = current!;
     _retried = false;
     _saveQueue();
-    final limit = SubsonicClient.needsTranscoding(song, _quality)
-        ? _quality.bitRate
-        : null;
-    await _open(song, transcodeTo: limit, offset: at);
+    await _open(song, transcodeTo: _limit(song), offset: at);
   }
 
-  /// Starts [song] from the server, [offset] into it.
+  /// Starts [song], [offset] into it, from its file or from the server.
   Future<void> _open(
     Song song, {
     required int? transcodeTo,
@@ -356,7 +394,8 @@ class PlayerController extends ChangeNotifier {
     Duration urlOffset = Duration.zero,
     Duration start = Duration.zero,
   }) => EngineTrack(
-    _source.streamUrl(song.id, transcodeTo: transcodeTo, offset: urlOffset),
+    (transcodeTo == null ? _source.localUrl(song.id) : null) ??
+        _source.streamUrl(song.id, transcodeTo: transcodeTo, offset: urlOffset),
     title: song.title,
     artist: song.artist,
     album: song.album,
@@ -367,9 +406,7 @@ class PlayerController extends ChangeNotifier {
     final next = _queue.peekNext();
     _nextUid = next?.uid;
     if (next == null) return null;
-    _nextTranscodedTo = SubsonicClient.needsTranscoding(next.song, _quality)
-        ? _quality.bitRate
-        : null;
+    _nextTranscodedTo = _limit(next.song);
     return _track(next.song, transcodeTo: _nextTranscodedTo);
   }
 

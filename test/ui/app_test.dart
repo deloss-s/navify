@@ -304,6 +304,53 @@ void main() {
     await stop(tester);
   });
 
+  testWidgets('a playlist is downloaded and plays without the server', (
+    tester,
+  ) async {
+    // Files need real time.
+    Future<void> work() async {
+      for (var i = 0; i < 15; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+    }
+
+    await start(tester);
+    await openPlaylist(tester, 'Mine');
+    await tester.tap(find.byTooltip('Download'));
+    await work();
+    expect(app.services.downloads.readyCount, 3);
+    expect(find.byTooltip('Downloaded. Click to remove'), findsOneWidget);
+    expect(find.text('Downloaded'), findsOneWidget);
+
+    app.server.down = true;
+    await shortcut(tester, LogicalKeyboardKey.keyR);
+    await work();
+    expect(find.text('Offline'), findsOneWidget);
+    expect(inTable('Song 1'), findsOneWidget);
+    // Only what is here. The other playlist is not.
+    expect(find.text('Clever'), findsNothing);
+    await tester.tap(find.byTooltip('Play').first);
+    await settle(tester);
+    expect(app.engine.track.url.scheme, 'file');
+
+    app.server.down = false;
+    await tester.pump(const Duration(seconds: 5));
+    await work();
+    expect(find.text('Offline'), findsNothing);
+    expect(find.text('Clever'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Downloaded. Click to remove'));
+    await settle(tester);
+    await tester.tap(find.text('Remove'));
+    await work();
+    expect(app.services.downloads.totalCount, 0);
+    expect(find.text('Downloaded'), findsNothing);
+    await stop(tester);
+  });
+
   testWidgets('the accent can be changed', (tester) async {
     await start(tester);
     await shortcut(tester, LogicalKeyboardKey.comma);

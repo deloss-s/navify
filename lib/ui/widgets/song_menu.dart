@@ -71,7 +71,9 @@ Future<void> showSongMenu(
   Offset position,
   List<Song> songs, {
   VoidCallback? onRemove,
+  bool canDownload = true,
 }) {
+  final downloads = ref.read(downloadsProvider);
   final player = ref.read(playerProvider);
   final history = ref.read(historyProvider.notifier);
   final single = songs.length == 1 ? songs.single : null;
@@ -93,6 +95,17 @@ Future<void> showSongMenu(
       'Add to playlist',
       () => unawaited(addToPlaylist(context, ref, songs)),
     ),
+    if (canDownload && !songs.every((song) => downloads.isWanted(song.id)))
+      menuItem(Icons.download_rounded, 'Download', () {
+        downloads.keepSongs(songs);
+        showMessage('Downloading');
+      })
+    else if (canDownload && songs.every((song) => downloads.isSingle(song.id)))
+      menuItem(
+        Icons.file_download_off_outlined,
+        'Remove download',
+        () => downloads.removeSongs(songs.map((song) => song.id)),
+      ),
     if (onRemove != null)
       menuItem(
         Icons.playlist_remove_rounded,

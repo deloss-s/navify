@@ -84,6 +84,15 @@ class FakeSource implements PlayerSource {
   @override
   bool canSeekTranscoded = true;
 
+  final local = <String>{};
+
+  @override
+  bool isOffline = false;
+
+  @override
+  Uri? localUrl(String id) =>
+      local.contains(id) ? Uri.file('/music/$id') : null;
+
   @override
   Uri streamUrl(
     String id, {

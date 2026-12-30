@@ -221,6 +221,57 @@ void main() {
     },
   );
 
+  group('downloads', () {
+    late File target;
+    setUp(() {
+      final dir = Directory.systemTemp.createTempSync('navify');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      target = File('${dir.path}/song');
+    });
+
+    test('write the untouched file', () async {
+      final api = client(
+        (_) => http.Response.bytes(
+          [1, 2, 3],
+          200,
+          headers: {'content-type': 'audio/flac'},
+        ),
+      );
+      await api.download('x', target);
+      expect(target.readAsBytesSync(), [1, 2, 3]);
+      expect(requests.single.url.queryParameters['format'], 'raw');
+    });
+
+    test('do not take an error for sound', () async {
+      final api = client(
+        (_) => http.Response(
+          failed(70).body,
+          200,
+          headers: {'content-type': 'application/json'},
+        ),
+      );
+      await expectLater(
+        api.download('x', target),
+        fails(ApiErrorKind.notFound),
+      );
+      expect(target.existsSync(), isFalse);
+    });
+
+    test('tell a full disk from a lost network', () async {
+      final api = client(
+        (_) => http.Response.bytes(
+          [1],
+          200,
+          headers: {'content-type': 'audio/flac'},
+        ),
+      );
+      await expectLater(
+        api.download('x', File('${target.path}/no/such/folder')),
+        throwsA(isA<FileSystemException>()),
+      );
+    });
+  });
+
   group("Navidrome's own API", () {
     http.Response handle(http.Request request, {required String good}) {
       if (request.url.path == '/auth/login') {

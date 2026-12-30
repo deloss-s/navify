@@ -2,7 +2,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../state/library.dart';
-import '../../state/session.dart';
 import '../../state/ui_state.dart';
 import '../format.dart';
 import '../widgets/common.dart';
@@ -32,13 +31,10 @@ class ArtistView extends ConsumerWidget {
       // All albums, the oldest first. Loaded only when asked for.
       Future<void> playAll({required bool shuffled}) => attempt(() async {
         final player = ref.read(playerProvider);
-        final full = await ref
-            .read(sessionProvider.notifier)
-            .run(
-              (client) => Future.wait([
-                for (final album in albums.reversed) client.album(album.id),
-              ]),
-            );
+        final fetch = ref.read(fetchProvider);
+        final full = await Future.wait([
+          for (final album in albums.reversed) fetch.album(album.id),
+        ]);
         final songs = [for (final album in full) ...album.songs];
         if (songs.isEmpty) return;
         shuffled

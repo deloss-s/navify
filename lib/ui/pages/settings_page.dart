@@ -25,6 +25,21 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
 
   late Future<int> _cacheSize = ref.read(servicesProvider).covers.size();
 
+  late Future<int> _downloadSize = ref.read(downloadsProvider).size();
+
+  Future<void> _removeDownloads() async {
+    final downloads = ref.read(downloadsProvider);
+    final sure = await confirm(
+      context,
+      title: 'Remove all downloads?',
+      text:
+          'Downloaded music will be deleted from this computer. Nothing '
+          'changes on the server.',
+      action: 'Remove all',
+    );
+    if (sure) downloads.removeAll();
+  }
+
   Future<void> _clearCovers() async {
     final covers = ref.read(servicesProvider).covers;
     await covers.clear();
@@ -37,6 +52,12 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
     final session = ref.watch(sessionProvider);
     final settings = ref.watch(settingsProvider);
     final change = ref.read(settingsProvider.notifier).change;
+    final downloaded = ref.watch(
+      downloadsProvider.select((downloads) => downloads.readyCount),
+    );
+    ref.listen(downloadsProvider.select((d) => d.readyCount), (_, _) {
+      setState(() => _downloadSize = ref.read(downloadsProvider).size());
+    });
     return Align(
       alignment: Alignment.topCenter,
       child: SingleChildScrollView(
@@ -57,8 +78,8 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
                 _Line(
                   'Sign out',
                   detail:
-                      'Deletes the password, the queue and the covers from '
-                      'this computer.',
+                      'Deletes the password, the queue, the covers and the '
+                      'downloads from this computer.',
                   child: OutlinedButton(
                     onPressed: () => unawaited(signOut(context, ref)),
                     child: const Text('Sign out'),
@@ -117,6 +138,41 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
                     label: (mode) => mode.label,
                     onChanged: (mode) =>
                         change((s) => s.copyWith(replayGain: mode)),
+                  ),
+                ),
+              ]),
+              _Section('Downloads', [
+                _Line(
+                  'Quality',
+                  detail:
+                      'Lower quality takes less space. Applies to songs '
+                      'downloaded from now on.',
+                  child: _Choice(
+                    value: settings.downloadQuality,
+                    values: Quality.values,
+                    label: (quality) => quality.label,
+                    onChanged: (quality) =>
+                        change((s) => s.copyWith(downloadQuality: quality)),
+                  ),
+                ),
+                _Line(
+                  'In use',
+                  detail: count(downloaded, 'song'),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 14,
+                    children: [
+                      FutureBuilder(
+                        future: _downloadSize,
+                        builder: (_, size) => Text(formatBytes(size.data ?? 0)),
+                      ),
+                      OutlinedButton(
+                        onPressed: downloaded == 0
+                            ? null
+                            : () => unawaited(_removeDownloads()),
+                        child: const Text('Remove all'),
+                      ),
+                    ],
                   ),
                 ),
               ]),
@@ -202,8 +258,8 @@ Future<void> signOut(BuildContext context, WidgetRef ref) async {
     context,
     title: 'Sign out?',
     text:
-        'The password, the queue and the covers will be deleted from this '
-        'computer. Nothing changes on the server.',
+        'The password, the queue, the covers and the downloads will be deleted '
+        'from this computer. Nothing changes on the server.',
     action: 'Sign out',
   );
   if (sure) await session.signOut();

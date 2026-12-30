@@ -6,11 +6,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../api/models.dart';
+import '../../state/session.dart';
 import '../../state/ui_state.dart';
 import '../format.dart';
 import '../theme.dart';
 import 'common.dart';
 import 'cover.dart';
+import 'download_button.dart';
 import 'song_menu.dart';
 
 /// Songs on their way to a playlist.
@@ -325,6 +327,11 @@ class _TrackRowState extends ConsumerState<TrackRow> {
     );
     final playing =
         current && ref.watch(playerProvider.select((p) => p.isPlaying));
+    final downloaded = ref.watch(
+      downloadsProvider.select((downloads) => downloads.isReady(song.id)),
+    );
+    final playable =
+        downloaded || !ref.watch(sessionProvider.select((s) => s.offline));
     final small = Theme.of(context).textTheme.bodySmall!;
     final active = _hovered || _focused;
     return FocusableActionDetector(
@@ -415,16 +422,29 @@ class _TrackRowState extends ConsumerState<TrackRow> {
                             fontSize: 14,
                             letterSpacing: 0,
                             fontWeight: FontWeight.w500,
-                            color: current ? context.accent : AppColors.text,
+                            color: current
+                                ? context.accent
+                                : playable
+                                ? AppColors.text
+                                : AppColors.textMuted,
                           ),
                         ),
                         const SizedBox(height: 3),
-                        LinkText(
-                          song.artist,
-                          style: small,
-                          onTap: song.artistId == null
-                              ? null
-                              : () => history.open(ArtistPage(song.artistId!)),
+                        Row(
+                          children: [
+                            if (downloaded) const DownloadedMark(),
+                            Flexible(
+                              child: LinkText(
+                                song.artist,
+                                style: small,
+                                onTap: song.artistId == null
+                                    ? null
+                                    : () => history.open(
+                                        ArtistPage(song.artistId!),
+                                      ),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),

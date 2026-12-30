@@ -6,12 +6,96 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../api/api_error.dart';
 import '../api/models.dart';
 import '../api/subsonic_client.dart';
+import '../data/downloads.dart';
+import 'offline_library.dart';
 import 'session.dart';
 
+/// Loads from the server, or from the downloads when it is out of reach.
+final fetchProvider = Provider(Fetch.new);
+
+class Fetch {
+  const Fetch(this._ref);
+
+  final Ref _ref;
+
+  Downloads get _downloads => _ref.read(servicesProvider).downloads;
+
+  /// [offline] returns null when it has nothing to offer.
+  Future<T> call<T>(
+    Future<T> Function(SubsonicClient client) request, {
+    T? Function(OfflineLibrary library)? offline,
+  }) async {
+    T? downloaded() {
+      final library = OfflineLibrary(_downloads);
+      return library.isEmpty ? null : offline?.call(library);
+    }
+
+    // The session tries to connect by itself, and then everything reloads.
+    if (_ref.read(sessionProvider).offline) {
+      if (downloaded() case final value?) return value;
+    }
+    try {
+      return await _ref.read(sessionProvider.notifier).run(request);
+    } on ApiError catch (error) {
+      if (!error.isNetwork) rethrow;
+      if (downloaded() case final value?) return value;
+      rethrow;
+    }
+  }
+
+  Future<Album> album(String id) => call((client) async {
+    final album = await client.album(id);
+    _downloads.updateAlbum(album);
+    return album;
+  }, offline: (library) => library.album(id));
+
+  Future<Playlist> playlist(String id) => call((client) async {
+    final playlist = await client.playlist(id);
+    _downloads.updatePlaylist(playlist);
+    return playlist;
+  }, offline: (library) => library.playlist(id));
+
+  Future<List<Playlist>> playlists() => call((client) async {
+    final playlists = await client.playlists();
+    unawaited(_syncPlaylists(client, playlists));
+    return playlists;
+  }, offline: (library) => library.playlists);
+
+  /// Songs with a star on the server, the newest first.
+  Future<List<Song>> liked() => call((client) async {
+    final songs = (await client.starred()).songs;
+    _downloads.updateLiked(songs);
+    return songs;
+  }, offline: (library) => library.liked);
+
+  /// Brings downloaded playlists up to date with [listed].
+  Future<void> _syncPlaylists(
+    SubsonicClient client,
+    List<Playlist> listed,
+  ) async {
+    final now = {for (final playlist in listed) playlist.id: playlist};
+    for (final kept in _downloads.playlists.values.toList()) {
+      final listed = now[kept.id];
+      if (listed != null &&
+          listed.changed == kept.changed &&
+          listed.songCount == kept.songCount) {
+        continue;
+      }
+      try {
+        _downloads.updatePlaylist(await client.playlist(kept.id));
+      } on ApiError catch (error) {
+        // Only a clear answer that it is gone deletes the files.
+        if (error.kind != ApiErrorKind.notFound) return;
+        _downloads.removePlaylist(kept.id);
+      }
+    }
+  }
+}
+
 /// Loads something now and again whenever the session asks for fresh data.
-Future<T> _load<T>(Ref ref, Future<T> Function(SubsonicClient client) request) {
+Future<T> _load<T>(Ref ref, Future<T> Function(Fetch fetch) load) {
   ref.watch(sessionProvider.select((session) => session.epoch));
-  return ref.read(sessionProvider.notifier).run(request);
+  return load(ref.read(fetchProvider));
 }
 
 /// Keeps a page for a while after the user has left it, so that going back is
@@ -26,34 +110,55 @@ void _keepForAWhile(Ref ref) {
 }
 
 final albumsProvider = FutureProvider<List<Album>>(
-  (ref) => _load(ref, (client) => client.allAlbums()),
+  (ref) => _load(
+    ref,
+    (fetch) => fetch(
+      (client) => client.allAlbums(),
+      offline: (library) => library.albums,
+    ),
+  ),
 );
 
 final artistsProvider = FutureProvider<List<Artist>>(
-  (ref) => _load(ref, (client) => client.artists()),
+  (ref) => _load(
+    ref,
+    (fetch) => fetch(
+      (client) => client.artists(),
+      offline: (library) => library.artists,
+    ),
+  ),
 );
 
 final playlistsProvider = FutureProvider<List<Playlist>>(
-  (ref) => _load(ref, (client) => client.playlists()),
+  (ref) => _load(ref, (fetch) => fetch.playlists()),
 );
 
 final genresProvider = FutureProvider<List<Genre>>(
-  (ref) => _load(ref, (client) async {
-    final genres = await client.genres();
-    return genres..sort((a, b) => b.songCount.compareTo(a.songCount));
-  }),
+  (ref) => _load(
+    ref,
+    (fetch) => fetch((client) async {
+      final genres = await client.genres();
+      return genres..sort((a, b) => b.songCount.compareTo(a.songCount));
+    }),
+  ),
 );
 
-/// Songs with a star on the server, the newest first.
 final starredProvider = FutureProvider<List<Song>>(
-  (ref) => _load(ref, (client) async => (await client.starred()).songs),
+  (ref) => _load(ref, (fetch) => fetch.liked()),
 );
 
 /// A row of the home page. The key is a Subsonic list type.
 final homeAlbumsProvider = FutureProvider.autoDispose
     .family<List<Album>, String>((ref, type) {
       _keepForAWhile(ref);
-      return _load(ref, (client) => client.albums(type, size: 20));
+      return _load(
+        ref,
+        (fetch) => fetch(
+          (client) => client.albums(type, size: 20),
+          // One row is enough for them.
+          offline: (library) => type == 'newest' ? library.albums : const [],
+        ),
+      );
     });
 
 final albumProvider = FutureProvider.autoDispose.family<Album, String>((
@@ -61,7 +166,7 @@ final albumProvider = FutureProvider.autoDispose.family<Album, String>((
   id,
 ) {
   _keepForAWhile(ref);
-  return _load(ref, (client) => client.album(id));
+  return _load(ref, (fetch) => fetch.album(id));
 });
 
 final artistProvider = FutureProvider.autoDispose.family<Artist, String>((
@@ -69,7 +174,13 @@ final artistProvider = FutureProvider.autoDispose.family<Artist, String>((
   id,
 ) {
   _keepForAWhile(ref);
-  return _load(ref, (client) => client.artist(id));
+  return _load(
+    ref,
+    (fetch) => fetch(
+      (client) => client.artist(id),
+      offline: (library) => library.artist(id),
+    ),
+  );
 });
 
 /// Biography and similar artists. Depend on how the server is set up, so a
@@ -78,7 +189,10 @@ final artistInfoProvider = FutureProvider.autoDispose
     .family<ArtistInfo, String>((ref, id) async {
       _keepForAWhile(ref);
       try {
-        return await _load(ref, (client) => client.artistInfo(id));
+        return await _load(
+          ref,
+          (fetch) => fetch((client) => client.artistInfo(id)),
+        );
       } on ApiError {
         return const ArtistInfo();
       }
@@ -90,7 +204,10 @@ final topSongsProvider = FutureProvider.autoDispose.family<List<Song>, String>((
 ) async {
   _keepForAWhile(ref);
   try {
-    return await _load(ref, (client) => client.topSongs(artist));
+    return await _load(
+      ref,
+      (fetch) => fetch((client) => client.topSongs(artist)),
+    );
   } on ApiError {
     return const [];
   }
@@ -101,13 +218,16 @@ final playlistProvider = FutureProvider.autoDispose.family<Playlist, String>((
   id,
 ) {
   _keepForAWhile(ref);
-  return _load(ref, (client) => client.playlist(id));
+  return _load(ref, (fetch) => fetch.playlist(id));
 });
 
 final genreSongsProvider = FutureProvider.autoDispose
     .family<List<Song>, String>((ref, genre) {
       _keepForAWhile(ref);
-      return _load(ref, (client) => client.songsByGenre(genre));
+      return _load(
+        ref,
+        (fetch) => fetch((client) => client.songsByGenre(genre)),
+      );
     });
 
 final lyricsProvider = FutureProvider.autoDispose.family<Lyrics?, String>((
@@ -115,7 +235,7 @@ final lyricsProvider = FutureProvider.autoDispose.family<Lyrics?, String>((
   songId,
 ) {
   _keepForAWhile(ref);
-  return _load(ref, (client) => client.lyrics(songId));
+  return _load(ref, (fetch) => fetch((client) => client.lyrics(songId)));
 });
 
 /// Waits until the user stops typing. A newer query drops the older request.
@@ -125,7 +245,13 @@ final searchProvider = FutureProvider.autoDispose.family<SearchResults, String>(
     ref.onDispose(abort.complete);
     await Future<void>.delayed(const Duration(milliseconds: 250));
     if (abort.isCompleted) return const SearchResults();
-    return _load(ref, (client) => client.search(query, abort: abort.future));
+    return _load(
+      ref,
+      (fetch) => fetch(
+        (client) => client.search(query, abort: abort.future),
+        offline: (library) => library.search(query),
+      ),
+    );
   },
 );
 
@@ -214,6 +340,7 @@ class PlaylistEditor {
 
   Future<void> delete(String id) async {
     await _run((client) => client.deletePlaylist(id));
+    _ref.read(servicesProvider).downloads.removePlaylist(id);
     _ref.invalidate(playlistsProvider);
   }
 

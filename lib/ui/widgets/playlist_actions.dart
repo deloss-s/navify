@@ -9,21 +9,38 @@ import '../../state/session.dart';
 import '../../state/ui_state.dart';
 import 'common.dart';
 import 'cover_editor.dart';
+import 'download_button.dart';
 import 'media_card.dart';
 import 'song_menu.dart';
 
 /// What can be done with a playlist. Smart ones can get another cover, those of
-/// others can only be played.
+/// others can only be played and downloaded.
 List<PopupMenuEntry<VoidCallback>> playlistActions(
   BuildContext context,
   WidgetRef ref,
-  Playlist playlist,
-) => [
-  menuItem(
-    Icons.play_arrow_rounded,
-    'Play',
-    () => unawaited(playPlaylist(ref, playlist.id)),
-  ),
+  Playlist playlist, {
+  bool inHeader = false,
+}) => [
+  // The header has buttons for these.
+  if (!inHeader) ...[
+    menuItem(
+      Icons.play_arrow_rounded,
+      'Play',
+      () => unawaited(playPlaylist(ref, playlist.id)),
+    ),
+    if (ref.read(downloadsProvider).playlists.containsKey(playlist.id))
+      menuItem(
+        Icons.file_download_off_outlined,
+        'Remove download',
+        () => unawaited(_removeDownload(context, ref, playlist.id)),
+      )
+    else
+      menuItem(
+        Icons.download_rounded,
+        'Download',
+        () => unawaited(_download(ref, playlist.id)),
+      ),
+  ],
   if (playlist.isOwnedBy(ref.read(sessionProvider).username))
     menuItem(
       Icons.palette_outlined,
@@ -43,6 +60,25 @@ List<PopupMenuEntry<VoidCallback>> playlistActions(
     ),
   ],
 ];
+
+Future<void> _download(WidgetRef ref, String id) {
+  final downloads = ref.read(downloadsProvider);
+  final fetch = ref.read(fetchProvider);
+  // The one in the list has no songs.
+  return attempt(
+    () async => downloads.keepPlaylist(await fetch.playlist(id)),
+    'Downloading',
+  );
+}
+
+Future<void> _removeDownload(
+  BuildContext context,
+  WidgetRef ref,
+  String id,
+) async {
+  final downloads = ref.read(downloadsProvider);
+  if (await confirmRemoval(context)) downloads.removePlaylist(id);
+}
 
 Future<void> renamePlaylist(
   BuildContext context,
