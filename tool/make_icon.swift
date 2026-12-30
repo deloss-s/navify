@@ -1,13 +1,13 @@
 // Draws the app icon: `swift tool/make_icon.swift`.
 //
-// Writes every size macOS needs from the chosen variant, and all three
-// variants to docs/icons for comparison.
+// Writes every size macOS and Windows need, and docs/icon.png. Android draws
+// the same bars from android/app/src/main/res/drawable/ic_launcher_*.xml.
 import AppKit
 
-let coral = NSColor(red: 1, green: 0.56, blue: 0.42, alpha: 1)
-let plum = NSColor(red: 0.55, green: 0.23, blue: 0.37, alpha: 1)
-let night = NSColor(red: 0.09, green: 0.095, blue: 0.12, alpha: 1)
-let cream = NSColor(red: 0.98, green: 0.95, blue: 0.91, alpha: 1)
+let top = NSColor(red: 0.13, green: 0.13, blue: 0.14, alpha: 1)
+let bottom = NSColor(red: 0.03, green: 0.03, blue: 0.035, alpha: 1)
+// Green in lib/ui/theme.dart, #1ED760.
+let green = NSColor(red: 0.118, green: 0.843, blue: 0.376, alpha: 1)
 
 func bar(_ x: CGFloat, _ from: CGFloat, _ to: CGFloat, _ width: CGFloat) {
   NSBezierPath(
@@ -16,62 +16,17 @@ func bar(_ x: CGFloat, _ from: CGFloat, _ to: CGFloat, _ width: CGFloat) {
   ).fill()
 }
 
-/// Seven sound bars that together look like the letter N.
-func waveN() {
-  cream.setFill()
+/// Sound bars that together look like the letter N.
+func drawBars() {
+  green.setFill()
   let spans: [(CGFloat, CGFloat)] = [
     (290, 734), (470, 734), (400, 664), (330, 594), (290, 554), (290, 734),
   ]
   for (i, span) in spans.enumerated() { bar(312 + CGFloat(i) * 80, span.0, span.1, 48) }
 }
 
-/// A compass needle on a record.
-func compass() {
-  let center = NSPoint(x: 512, y: 512)
-  func ring(_ radius: CGFloat, _ color: NSColor) {
-    color.setFill()
-    NSBezierPath(
-      ovalIn: NSRect(
-        x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2)
-    ).fill()
-  }
-  ring(296, cream)
-  for (direction, color) in [(CGFloat(1), coral), (-1, night)] {
-    let needle = NSBezierPath()
-    needle.move(to: NSPoint(x: 512 + 150 * direction, y: 512 + 190 * direction))
-    needle.line(to: NSPoint(x: 512 - 62, y: 512 + 50))
-    needle.line(to: NSPoint(x: 512 + 62, y: 512 - 50))
-    needle.close()
-    color.setFill()
-    needle.fill()
-  }
-  ring(30, cream)
-}
-
-/// A play triangle that sends out waves.
-func beacon() {
-  let triangle = NSBezierPath()
-  triangle.move(to: NSPoint(x: 330, y: 352))
-  triangle.line(to: NSPoint(x: 330, y: 672))
-  triangle.line(to: NSPoint(x: 580, y: 512))
-  triangle.close()
-  triangle.lineJoinStyle = .round
-  triangle.lineWidth = 50
-  cream.setFill()
-  cream.setStroke()
-  triangle.fill()
-  triangle.stroke()
-  for radius in [CGFloat(150), 250] {
-    let arc = NSBezierPath()
-    arc.appendArc(
-      withCenter: NSPoint(x: 520, y: 512), radius: radius, startAngle: -42, endAngle: 42)
-    arc.lineWidth = 46
-    arc.lineCapStyle = .round
-    arc.stroke()
-  }
-}
-
-func render(_ size: Int, _ colors: [NSColor], _ draw: () -> Void) -> Data {
+/// Icons of macOS have margins, those of Windows ([fill]) do not.
+func bitmap(_ size: Int, fill: Bool = false) -> NSBitmapImageRep {
   let image = NSBitmapImageRep(
     bitmapDataPlanes: nil, pixelsWide: size, pixelsHigh: size, bitsPerSample: 8,
     samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
@@ -79,29 +34,62 @@ func render(_ size: Int, _ colors: [NSColor], _ draw: () -> Void) -> Data {
   NSGraphicsContext.saveGraphicsState()
   NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: image)
   let scale = NSAffineTransform()
-  scale.scale(by: CGFloat(size) / 1024)
+  scale.scale(by: CGFloat(size) / (fill ? 824 : 1024))
+  if fill { scale.translateX(by: -100, yBy: -100) }
   scale.concat()
   // The margins and the rounding of macOS icons.
   let tile = NSBezierPath(
     roundedRect: NSRect(x: 100, y: 100, width: 824, height: 824), xRadius: 186, yRadius: 186)
-  NSGradient(colors: colors)!.draw(in: tile, angle: -60)
-  draw()
+  NSGradient(colors: [top, bottom])!.draw(in: tile, angle: -90)
+  drawBars()
   NSGraphicsContext.restoreGraphicsState()
-  return image.representation(using: .png, properties: [:])!
+  return image
 }
 
-let variants: [(String, [NSColor], () -> Void)] = [
-  ("wave-n", [coral, plum], waveN),
-  ("compass", [coral, plum], compass),
-  ("beacon", [plum, night], beacon),
-]
-let chosen = variants[0]
-
-try FileManager.default.createDirectory(atPath: "docs/icons", withIntermediateDirectories: true)
-for (name, colors, draw) in variants {
-  try render(512, colors, draw).write(to: URL(fileURLWithPath: "docs/icons/\(name).png"))
+func png(_ size: Int) -> Data {
+  bitmap(size).representation(using: .png, properties: [:])!
 }
+
+func bytes<T: FixedWidthInteger>(_ value: T) -> Data {
+  withUnsafeBytes(of: value.littleEndian) { Data($0) }
+}
+
+/// One size of an .ico file. The largest is a PNG, and the others are bitmaps,
+/// which older parts of Windows insist on.
+func icoImage(_ image: NSBitmapImageRep) -> Data {
+  let size = image.pixelsWide
+  if size == 256 { return image.representation(using: .png, properties: [:])! }
+  var data = bytes(UInt32(40)) + bytes(Int32(size)) + bytes(Int32(size * 2))
+  data += bytes(UInt16(1)) + bytes(UInt16(32)) + Data(count: 24)
+  for y in stride(from: size - 1, through: 0, by: -1) {
+    for x in 0..<size {
+      let color = image.colorAt(x: x, y: y)!
+      for part in [
+        color.blueComponent, color.greenComponent, color.redComponent, color.alphaComponent,
+      ] { data.append(UInt8((part * 255).rounded())) }
+    }
+  }
+  // The mask of old times: one bit a pixel, in rows of whole 32 bits.
+  return data + Data(count: (size + 31) / 32 * 4 * size)
+}
+
+func ico(_ images: [NSBitmapImageRep]) -> Data {
+  var header = bytes(UInt16(0)) + bytes(UInt16(1)) + bytes(UInt16(images.count))
+  var body = Data()
+  for image in images {
+    let data = icoImage(image)
+    let side = UInt8(truncatingIfNeeded: image.pixelsWide)  // 0 means 256
+    header += Data([side, side, 0, 0]) + bytes(UInt16(1)) + bytes(UInt16(32))
+    header += bytes(UInt32(data.count)) + bytes(UInt32(6 + images.count * 16 + body.count))
+    body += data
+  }
+  return header + body
+}
+
+try png(512).write(to: URL(fileURLWithPath: "docs/icon.png"))
 for size in [16, 32, 64, 128, 256, 512, 1024] {
   let path = "macos/Runner/Assets.xcassets/AppIcon.appiconset/app_icon_\(size).png"
-  try render(size, chosen.1, chosen.2).write(to: URL(fileURLWithPath: path))
+  try png(size).write(to: URL(fileURLWithPath: path))
 }
+try ico([16, 20, 24, 32, 40, 48, 64, 256].map { bitmap($0, fill: true) })
+  .write(to: URL(fileURLWithPath: "windows/runner/resources/app_icon.ico"))

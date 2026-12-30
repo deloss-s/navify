@@ -59,6 +59,11 @@ class FakePlatform implements PlatformServices, SecretStore {
   void updateMenu({required bool signedIn, required bool typing}) =>
       this.typing = typing;
   @override
+  bool hasTray = false;
+  bool closeToTray = false;
+  @override
+  void setCloseToTray(bool on) => closeToTray = on;
+  @override
   void startWindowDrag() {}
   @override
   void titleBarDoubleClick() {}
@@ -240,6 +245,16 @@ class FakeApp {
       ],
       child: const NavifyApp(),
     );
+  }
+
+  /// Files that the app opened in the time of the test, which has stopped, stay
+  /// open. Windows does not delete those.
+  void deleteFiles() {
+    try {
+      root.deleteSync(recursive: true);
+    } on FileSystemException {
+      if (!Platform.isWindows) rethrow;
+    }
   }
 
   final Directory root;

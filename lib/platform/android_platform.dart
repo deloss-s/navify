@@ -80,6 +80,12 @@ class AndroidPlatform implements PlatformServices {
   void updateMenu({required bool signedIn, required bool typing}) {}
 
   @override
+  bool get hasTray => false;
+
+  @override
+  void setCloseToTray(bool on) {}
+
+  @override
   void startWindowDrag() {}
 
   @override

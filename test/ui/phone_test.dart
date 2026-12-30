@@ -44,7 +44,7 @@ void main() {
     tester.view.physicalSize = size;
     addTearDown(tester.view.reset);
     app = FakeApp(signedIn: signedIn, touch: true);
-    addTearDown(() => app.root.deleteSync(recursive: true));
+    addTearDown(app.deleteFiles);
     await tester.pumpWidget(app.widget);
     await settle(tester);
     expect(tester.takeException(), isNull);

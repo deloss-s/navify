@@ -75,7 +75,8 @@ void main() {
     ..open(account('me'));
 
   Future<void> settle() async {
-    for (var i = 0; i < 20; i++) {
+    // Files take longer on Windows.
+    for (var i = 0; i < (Platform.isWindows ? 100 : 20); i++) {
       await Future<void>.delayed(const Duration(milliseconds: 5));
     }
   }
@@ -228,6 +229,15 @@ void main() {
     expect(downloads.readyCount, 0);
     await downloads.clear();
     expect(files(), isEmpty);
+  });
+
+  test('keeps its own files when it deletes those of others', () async {
+    downloads.keepSongs([song(1)]);
+    await settle();
+    Directory('${root.path}/other').createSync();
+    await downloads.deleteOthers();
+    expect(downloads.song('s1')!.existsSync(), isTrue);
+    expect(root.listSync(), hasLength(1));
   });
 
   test('makes a library of what is here', () async {

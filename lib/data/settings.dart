@@ -29,6 +29,7 @@ class Settings {
     this.downloadQuality = Quality.original,
     this.playlistOrder = const [],
     this.hiddenPlaylists = const {},
+    this.closeToTray = false,
   });
 
   factory Settings.fromJson(
@@ -70,6 +71,7 @@ class Settings {
       accent: json['accent'] is int ? json['accent'] as int : defaultAccent,
       playlistOrder: [...strings(json['playlistOrder'])],
       hiddenPlaylists: {...strings(json['hiddenPlaylists'])},
+      closeToTray: json['closeToTray'] == true,
     );
   }
 
@@ -106,6 +108,9 @@ class Settings {
   final List<String> playlistOrder;
   final Set<String> hiddenPlaylists;
 
+  /// Whether the app stays in the tray when its window is closed.
+  final bool closeToTray;
+
   Quality qualityFor({required bool mobileData}) =>
       mobileData ? mobileQuality : quality;
 
@@ -125,6 +130,7 @@ class Settings {
     'downloadQuality': downloadQuality.name,
     'playlistOrder': playlistOrder,
     'hiddenPlaylists': [...hiddenPlaylists],
+    'closeToTray': closeToTray,
   };
 
   Settings copyWith({
@@ -143,6 +149,7 @@ class Settings {
     Quality? downloadQuality,
     List<String>? playlistOrder,
     Set<String>? hiddenPlaylists,
+    bool? closeToTray,
   }) => Settings(
     quality: quality ?? this.quality,
     mobileQuality: mobileQuality ?? this.mobileQuality,
@@ -159,5 +166,6 @@ class Settings {
     downloadQuality: downloadQuality ?? this.downloadQuality,
     playlistOrder: playlistOrder ?? this.playlistOrder,
     hiddenPlaylists: hiddenPlaylists ?? this.hiddenPlaylists,
+    closeToTray: closeToTray ?? this.closeToTray,
   );
 }

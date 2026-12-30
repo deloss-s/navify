@@ -35,7 +35,7 @@ void main() {
       ..devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     app = FakeApp(signedIn: signedIn);
-    addTearDown(() => app.root.deleteSync(recursive: true));
+    addTearDown(app.deleteFiles);
     prepare?.call(app);
     await tester.pumpWidget(app.widget);
     await settle(tester);
@@ -301,6 +301,24 @@ void main() {
     final again = Settings.fromJson(json, defaultCacheMegabytes: 500);
     expect(again.hiddenPlaylists, {'liked'});
     expect(again.playlistOrder, ['liked', 'mine', 'smart']);
+    await stop(tester);
+  });
+
+  testWidgets('with a tray, closing the window can keep the app', (
+    tester,
+  ) async {
+    await start(tester);
+    await shortcut(tester, LogicalKeyboardKey.comma);
+    expect(find.text('When the window is closed'), findsNothing);
+    app.platform.hasTray = true;
+    await shortcut(tester, LogicalKeyboardKey.keyK);
+    await shortcut(tester, LogicalKeyboardKey.comma);
+    expect(app.platform.closeToTray, isFalse);
+    await tester.tap(find.text('Quit'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Keep in the tray').last);
+    await tester.pumpAndSettle();
+    expect(app.platform.closeToTray, isTrue);
     await stop(tester);
   });
 

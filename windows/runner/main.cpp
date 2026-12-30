@@ -4,10 +4,37 @@
 #include <shobjidl.h>
 
 #include "flutter_window.h"
+#include "platform_channel.h"
 #include "utils.h"
+
+namespace {
+
+// Shows the window of the copy that runs already. It may still be starting.
+void ShowRunningCopy() {
+  for (int tries = 0; tries < 50; ++tries) {
+    if (HWND window = ::FindWindowW(Win32Window::kClassName, nullptr)) {
+      DWORD process = 0;
+      ::GetWindowThreadProcessId(window, &process);
+      ::AllowSetForegroundWindow(process);
+      ::PostMessageW(window, ShowMessage(), 0, 0);
+      return;
+    }
+    ::Sleep(100);
+  }
+}
+
+}  // namespace
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
                       _In_ wchar_t *command_line, _In_ int show_command) {
+  // Windows drops the mutex when the process ends. The installer looks for it
+  // too.
+  ::CreateMutexW(nullptr, FALSE, kAppId);
+  if (::GetLastError() == ERROR_ALREADY_EXISTS) {
+    ShowRunningCopy();
+    return EXIT_SUCCESS;
+  }
+
   // Attach to console when present (e.g., 'flutter run') or create a
   // new console when running with a debugger.
   if (!::AttachConsole(ATTACH_PARENT_PROCESS) && ::IsDebuggerPresent()) {
@@ -30,8 +57,9 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
 
   FlutterWindow window(project);
-  Win32Window::Point origin(10, 10);
-  Win32Window::Size size(1280, 720);
+  // Only until it has a place of its own to come back to.
+  Win32Window::Point origin(60, 40);
+  Win32Window::Size size(1280, 800);
   if (!window.Create(L"Navify", origin, size)) {
     return EXIT_FAILURE;
   }

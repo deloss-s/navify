@@ -71,6 +71,12 @@ class MacosPlatform implements PlatformServices {
       .invokeMethod('updateMenu', {'signedIn': signedIn, 'typing': typing});
 
   @override
+  bool get hasTray => false;
+
+  @override
+  void setCloseToTray(bool on) {}
+
+  @override
   void startWindowDrag() => _channel.invokeMethod('startDrag');
 
   @override

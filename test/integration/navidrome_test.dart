@@ -130,9 +130,11 @@ void main() {
       expect(after.coverArt, isNot(before.coverArt));
       final own = await cover();
       await client.removePlaylistCover(id);
-      // Nothing at first, then one made from the songs, if there are any.
+      // Nothing at first, then one made from the songs, if there are any. The
+      // server takes its time for that.
+      final tries = id == smart ? 60 : 10;
       Uint8List? automatic;
-      for (var i = 0; i < 10 && automatic == null; i++) {
+      for (var i = 0; i < tries && automatic == null; i++) {
         try {
           automatic = await cover();
         } on ApiError catch (error) {

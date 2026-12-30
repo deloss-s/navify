@@ -220,8 +220,9 @@ class Downloads extends ChangeNotifier {
   /// Deletes what other accounts have left here.
   Future<void> deleteOthers() async {
     if (!_root.existsSync()) return;
+    final own = _folder == null ? null : _nameIn(_folder!);
     await for (final entity in _root.list()) {
-      if (entity.path != _folder?.path) await _delete(entity);
+      if (_nameIn(entity) != own) await _delete(entity);
     }
   }
 
@@ -310,7 +311,7 @@ class Downloads extends ChangeNotifier {
     };
     final names = <String>{};
     for (final entity in _folder!.listSync()) {
-      final name = entity.uri.pathSegments.lastWhere((part) => part.isNotEmpty);
+      final name = _nameIn(entity);
       if (needed.contains(name) || !parts && name.contains('.part')) {
         names.add(name);
       } else {
@@ -443,6 +444,11 @@ class Downloads extends ChangeNotifier {
 
   static String _nameOf(ServerConfig account) =>
       '${sha1.convert(utf8.encode('${account.url} ${account.username}'))}';
+
+  /// The last part of a path. Whole paths are no good for comparing: Windows
+  /// lists files with other separators than the app uses.
+  static String _nameIn(FileSystemEntity entity) =>
+      entity.uri.pathSegments.lastWhere((part) => part.isNotEmpty);
 
   static List<Json> _songs(Iterable<Song> songs) => [
     for (final song in songs) song.toJson(),

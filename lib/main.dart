@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import 'platform/android_platform.dart';
 import 'platform/macos_platform.dart';
 import 'platform/platform_services.dart';
+import 'platform/windows_platform.dart';
 import 'player/mpv_player_engine.dart';
 import 'state/app_services.dart';
 import 'state/session.dart';
@@ -24,15 +25,24 @@ Future<AppServices> startApp() async {
     yield LicenseEntryWithLineBreaks([
       'Inter',
     ], await rootBundle.loadString('assets/fonts/OFL.txt'));
+    if (Platform.isWindows) {
+      yield const LicenseEntryWithLineBreaks(
+        ['Mozilla CA certificates'],
+        'The list of certificate authorities is subject to the terms of the '
+        'Mozilla Public License, v. 2.0: https://mozilla.org/MPL/2.0/',
+      );
+    }
   });
   final PlatformServices platform = switch (Platform.operatingSystem) {
     'macos' => await MacosPlatform.create(),
     'android' => await AndroidPlatform.create(),
-    _ => throw UnsupportedError('Only macOS and Android are supported so far'),
+    'windows' => await WindowsPlatform.create(),
+    final other => throw UnsupportedError('$other is not supported'),
   };
   final engine = await MpvPlayerEngine.create(
     extraAuthorities: platform.extraAuthorities,
   );
+  final authorities = await _authorities(platform);
   final services = AppServices.create(platform, engine);
   final saved = await services.credentials.load();
   runApp(
@@ -42,10 +52,8 @@ Future<AppServices> startApp() async {
       overrides: [
         servicesProvider.overrideWithValue(services),
         savedConfigProvider.overrideWithValue(saved),
-        // On macOS Dart asks the Keychain by itself.
-        if (Platform.isAndroid)
-          if (platform.extraAuthorities case final file?)
-            httpClientProvider.overrideWithValue(() => _trusting(file)),
+        if (authorities != null)
+          httpClientProvider.overrideWithValue(() => _trusting(authorities)),
       ],
       child: const NavifyApp(),
     ),
@@ -53,10 +61,25 @@ Future<AppServices> startApp() async {
   return services;
 }
 
-/// Trusts the authorities in [file] on top of the public ones.
-http.Client _trusting(String file) => IOClient(
+/// Authorities that Dart does not find by itself, as PEM.
+Future<List<int>?> _authorities(PlatformServices platform) async {
+  if (Platform.isAndroid) {
+    final file = platform.extraAuthorities;
+    return file == null ? null : File(file).readAsBytes();
+  }
+  if (Platform.isWindows) {
+    // Dart reads the store of Windows, which gets a public authority only when
+    // some program first meets it. So the list of Mozilla comes with the app,
+    // as it does with mpv.
+    return Uint8List.sublistView(await rootBundle.load('assets/cacert.pem'));
+  }
+  return null; // On macOS Dart asks the Keychain.
+}
+
+/// Trusts the authorities in [pem] on top of those of the system.
+http.Client _trusting(List<int> pem) => IOClient(
   HttpClient(
     context: SecurityContext(withTrustedRoots: true)
-      ..setTrustedCertificates(file),
+      ..setTrustedCertificatesBytes(pem),
   ),
 );

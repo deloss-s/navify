@@ -160,7 +160,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
       _top(song),
       Expanded(child: middle),
       _controls(song, shown: shown),
-      const SizedBox(height: 8),
+      const SizedBox(height: 28),
     ],
   );
 
@@ -273,7 +273,7 @@ class _PlayerPageState extends ConsumerState<PlayerPage> {
   }
 }
 
-/// The cover as large as there is room. A swipe changes the song.
+/// The cover, with some air around it. A swipe changes the song.
 class _CoverArt extends ConsumerWidget {
   const _CoverArt(this.song);
 
@@ -294,7 +294,7 @@ class _CoverArt extends ConsumerWidget {
         builder: (context, constraints) => Center(
           child: Cover(
             song.coverArt,
-            size: constraints.biggest.shortestSide,
+            size: constraints.biggest.shortestSide * 0.83,
             radius: 10,
           ),
         ),

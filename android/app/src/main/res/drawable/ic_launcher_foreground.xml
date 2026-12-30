@@ -8,32 +8,32 @@
     <group android:translateX="106" android:translateY="106">
         <path
             android:pathData="M312,314 V710"
-            android:strokeColor="#FAF2E8"
+            android:strokeColor="#1ED760"
             android:strokeWidth="48"
             android:strokeLineCap="round"/>
         <path
             android:pathData="M392,314 V530"
-            android:strokeColor="#FAF2E8"
+            android:strokeColor="#1ED760"
             android:strokeWidth="48"
             android:strokeLineCap="round"/>
         <path
             android:pathData="M472,384 V600"
-            android:strokeColor="#FAF2E8"
+            android:strokeColor="#1ED760"
             android:strokeWidth="48"
             android:strokeLineCap="round"/>
         <path
             android:pathData="M552,454 V670"
-            android:strokeColor="#FAF2E8"
+            android:strokeColor="#1ED760"
             android:strokeWidth="48"
             android:strokeLineCap="round"/>
         <path
             android:pathData="M632,494 V710"
-            android:strokeColor="#FAF2E8"
+            android:strokeColor="#1ED760"
             android:strokeWidth="48"
             android:strokeLineCap="round"/>
         <path
             android:pathData="M712,314 V710"
-            android:strokeColor="#FAF2E8"
+            android:strokeColor="#1ED760"
             android:strokeWidth="48"
             android:strokeLineCap="round"/>
     </group>

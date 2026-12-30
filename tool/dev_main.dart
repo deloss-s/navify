@@ -10,18 +10,27 @@
 //   adb reverse tcp:14533 tcp:14533
 //   adb install build/android_dev/Navify.apk
 //
-// With NAVIFY_SCROLL=1 it also scrolls through the longest playlist.
+// For Windows, scripts/build_windows.sh takes the same TARGET. Wine runs it.
+//
+// With NAVIFY_SCROLL=1 it also scrolls through the longest playlist, with
+// NAVIFY_PLAY=1 it plays it over and over. NAVIFY_LOG names a file for the
+// timings. NAVIFY_SHOTS names a folder for pictures of the main pages.
 import 'dart:async';
 import 'dart:io';
 import 'dart:ui';
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide RepeatMode;
+import 'package:navify/api/models.dart';
 import 'package:navify/api/server_config.dart';
 import 'package:navify/data/credentials.dart';
 import 'package:navify/main.dart';
 import 'package:navify/platform/android_platform.dart';
 import 'package:navify/platform/macos_platform.dart';
+import 'package:navify/platform/windows_platform.dart';
+import 'package:navify/player/play_queue.dart';
+import 'package:navify/state/app_services.dart';
 import 'package:navify/state/library.dart';
 import 'package:navify/state/ui_state.dart';
 import 'package:navify/ui/app.dart';
@@ -29,16 +38,24 @@ import 'package:navify/ui/pages/page_parts.dart';
 import 'package:navify/ui/widgets/track_table.dart';
 
 // Android drops the standard output.
-// ignore: avoid_print
-void _log(String text) => print('[dev] $text');
+void _log(String text) {
+  // ignore: avoid_print
+  print('[dev] $text');
+  // Windows drops it too.
+  if (Platform.environment['NAVIFY_LOG'] case final file?) {
+    File(file).writeAsStringSync('$text\n', mode: FileMode.append);
+  }
+}
 
 Future<void> main() async {
   final watch = Stopwatch()..start();
   WidgetsFlutterBinding.ensureInitialized();
   final environment = Platform.environment;
-  final platform = Platform.isAndroid
-      ? await AndroidPlatform.create()
-      : await MacosPlatform.create();
+  final platform = switch (Platform.operatingSystem) {
+    'android' => await AndroidPlatform.create(),
+    'windows' => await WindowsPlatform.create(),
+    _ => await MacosPlatform.create(),
+  };
   final store = CredentialStore(platform.secrets);
   if (await store.load() == null) {
     // The defaults of scripts/test_server.sh.
@@ -75,12 +92,38 @@ Future<void> main() async {
       _log('sound ${change.elapsedMilliseconds} ms after the song changed');
     }
   });
+  if (environment['NAVIFY_PLAY'] != null) await _play(services);
   if (environment['NAVIFY_SCROLL'] != null) await _measureScrolling();
+  if (environment['NAVIFY_SHOTS'] case final folder?) await _shots(folder);
 }
 
-/// Opens the longest playlist and scrolls through all of it.
-Future<void> _measureScrolling() async {
-  await Future<void>.delayed(const Duration(seconds: 2));
+Future<void> _shots(String folder) async {
+  final container = ProviderScope.containerOf(
+    _find((element) => element.widget is NavifyApp)!,
+    listen: false,
+  );
+  final history = container.read(historyProvider.notifier);
+  Future<void> shot(String name) async {
+    await Future<void>.delayed(const Duration(seconds: 2));
+    final view = WidgetsBinding.instance.renderViews.first;
+    final ratio = view.flutterView.devicePixelRatio;
+    // ignore: invalid_use_of_protected_member
+    final image = await (view.layer! as OffsetLayer).toImage(
+      Offset.zero & view.flutterView.physicalSize,
+    );
+    final bytes = await image.toByteData(format: ImageByteFormat.png);
+    File('$folder/$name.png').writeAsBytesSync(bytes!.buffer.asUint8List());
+    _log('$name: ${image.width}x${image.height} at $ratio');
+  }
+
+  await shot('playing');
+  history.open(const HomePage());
+  await shot('home');
+  history.open(const SettingsPage());
+  await shot('settings');
+}
+
+Future<Playlist> _openLongestPlaylist() async {
   final container = ProviderScope.containerOf(
     _find((element) => element.widget is NavifyApp)!,
     listen: false,
@@ -90,6 +133,23 @@ Future<void> _measureScrolling() async {
   container
       .read(historyProvider.notifier)
       .open(PlaylistPage(playlists.first.id));
+  return container.read(playlistProvider(playlists.first.id).future);
+}
+
+Future<void> _play(AppServices services) async {
+  await Future<void>.delayed(const Duration(seconds: 1));
+  final playlist = await _openLongestPlaylist();
+  final player = services.player;
+  while (player.repeat != RepeatMode.all) {
+    player.cycleRepeat();
+  }
+  await player.playSongs(playlist.songs, source: playlist.name);
+}
+
+/// Opens the longest playlist and scrolls through all of it.
+Future<void> _measureScrolling() async {
+  await Future<void>.delayed(const Duration(seconds: 2));
+  final playlist = await _openLongestPlaylist();
   await Future<void>.delayed(const Duration(seconds: 3));
   final view = _find(
     (element) =>
@@ -115,7 +175,7 @@ Future<void> _measureScrolling() async {
       frame.buildDuration.inMicroseconds + frame.rasterDuration.inMicroseconds,
   ]..sort();
   _log(
-    '${playlists.first.songCount} rows, ${frames.length} frames in 15 s, '
+    '${playlist.songCount} rows, ${frames.length} frames in 15 s, '
     'build and raster: median ${spans[spans.length ~/ 2] / 1000} ms, '
     '99% ${spans[spans.length * 99 ~/ 100] / 1000} ms, '
     'worst ${spans.last / 1000} ms',

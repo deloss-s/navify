@@ -403,7 +403,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
               }
               return ListView.builder(
                 padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-                itemExtent: context.isTouch ? 68 : 60,
+                itemExtent: context.isTouch ? 78 : 60,
                 itemCount: shown.length,
                 itemBuilder: (_, i) => _EntryView(
                   shown[i],
@@ -584,6 +584,7 @@ class _EntryViewState extends ConsumerState<_EntryView> {
   @override
   Widget build(BuildContext context) {
     final entry = widget.entry;
+    final touch = context.isTouch;
     final theme = Theme.of(context).textTheme;
     final user = ref.watch(sessionProvider.select((s) => s.username));
     final open = ref.watch(
@@ -599,7 +600,7 @@ class _EntryViewState extends ConsumerState<_EntryView> {
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       style: theme.titleSmall!.copyWith(
-        fontSize: 13.5,
+        fontSize: touch ? 14.5 : 13.5,
         color: open ? context.accent : null,
       ),
     );
@@ -643,7 +644,7 @@ class _EntryViewState extends ConsumerState<_EntryView> {
       ),
       _Shape.row => Row(
         children: [
-          SizedBox.square(dimension: 44, child: cover),
+          SizedBox.square(dimension: touch ? 52 : 44, child: cover),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -698,6 +699,7 @@ class _EntryViewState extends ConsumerState<_EntryView> {
             behavior: HitTestBehavior.opaque,
             onTap: show,
             child: Container(
+              margin: EdgeInsets.symmetric(vertical: touch ? 3 : 0),
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
               decoration: BoxDecoration(
                 color: _dropping
@@ -705,10 +707,13 @@ class _EntryViewState extends ConsumerState<_EntryView> {
                     : open || _hovered
                     ? AppColors.hover
                     : null,
-                borderRadius: BorderRadius.circular(6),
+                borderRadius: BorderRadius.circular(touch ? 10 : 6),
                 border: Border.all(
                   color: _focused || _dropping
                       ? context.accent
+                      // Without a pointer nothing else shows where a row ends.
+                      : touch
+                      ? const Color(0x1FFFFFFF)
                       : Colors.transparent,
                 ),
               ),

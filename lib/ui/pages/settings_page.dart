@@ -122,6 +122,22 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
                   ),
                 ),
               ]),
+              if (ref.read(servicesProvider).platform.hasTray)
+                _Section('Window', [
+                  _Line(
+                    'When the window is closed',
+                    detail:
+                        'In the tray the music goes on. Click the icon next to '
+                        'the clock to open the window again.',
+                    child: _Choice(
+                      value: settings.closeToTray,
+                      values: const [false, true],
+                      label: (tray) => tray ? 'Keep in the tray' : 'Quit',
+                      onChanged: (tray) =>
+                          change((s) => s.copyWith(closeToTray: tray)),
+                    ),
+                  ),
+                ]),
               _Section('Playback', [
                 _Line(
                   context.isTouch ? 'Quality on Wi-Fi' : 'Quality',

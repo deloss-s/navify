@@ -1,8 +1,14 @@
-# Navify
+<p align="center"><img src="docs/icon.png" width="128" alt=""></p>
+<h1 align="center">Navify</h1>
+<p align="center">A music player for your own <a href="https://www.navidrome.org">Navidrome</a> server.<br>It talks to that server and to nothing else.</p>
 
-A music player for your own [Navidrome](https://www.navidrome.org) server. It talks to that server and to nothing else.
+<p align="center"><img src="docs/screenshots/desktop.png" width="800" alt="The home page on a computer, with the library and the queue at the sides"></p>
+<p align="center">
+  <img src="docs/screenshots/phone-library.png" width="260" alt="The library on a phone">
+  <img src="docs/screenshots/phone-player.png" width="260" alt="The player on a phone">
+</p>
 
-It plays your albums, playlists and genres without gaps, keeps a queue you can rearrange, shows synced lyrics and reports listens back to Navidrome. It runs on macOS and Android, including foldable phones. Windows follows.
+It plays your albums, playlists and genres without gaps, keeps a queue you can rearrange, shows synced lyrics and reports listens back to Navidrome. It runs on macOS, Windows and Android, including foldable phones.
 
 ## Install on macOS
 
@@ -10,6 +16,17 @@ You need macOS 12 or newer on Apple Silicon.
 
 1. Open `installers/Navify-<version>-arm64.dmg` and drag Navify to Applications. If there is no such file yet, see [Build for macOS](#build-for-macos).
 2. Open Navify. A copy you downloaded is blocked at first, because the app is not signed with a paid certificate. Go to System Settings → Privacy & Security, scroll down and click **Open Anyway**. This is needed once per version.
+
+## Install on Windows
+
+You need Windows 10 or 11 on a 64-bit (x64) computer.
+
+1. Open `Navify-<version>-Windows-setup.exe`. It installs for your account only and does not need an administrator.
+2. SmartScreen warns about an unknown publisher, because the app is not signed with a paid certificate. Click **More info**, then **Run anyway**.
+
+A newer version installs over the old one and keeps your sign-in, settings and downloads. If Navify is running, the installer closes it. When you remove the app, it asks whether to delete them too.
+
+Closing the window quits Navify. To let the music go on, choose **Keep in the tray** in Settings.
 
 ## Install on Android
 
@@ -31,13 +48,15 @@ Updates install over the old version and keep everything, as long as they are si
 
 ## Connect
 
-Enter the address of your server, for example `https://music.example.com`, and your Navidrome username and password. The password is kept in the macOS Keychain, or on Android encrypted with a key from the Android Keystore.
+Enter the address of your server, for example `https://music.example.com`, and your Navidrome username and password. The password is kept in the macOS Keychain, in the Windows Credential Manager, or on Android encrypted with a key from the Android Keystore.
 
 - An `http://` address works, but then others in the same network can listen in. Navify warns about it.
 - After an update macOS may ask whether Navify can use its Keychain item. Choose **Always Allow**.
-- A certificate from your own authority works once you add the authority to the Keychain and mark it as trusted, then restart Navify. On Android, install it as a CA certificate in the security settings.
+- A certificate from your own authority works once you add the authority to the Keychain and mark it as trusted, then restart Navify. On Windows, install it into **Trusted Root Certification Authorities**. On Android, install it as a CA certificate in the security settings.
 
 ## Shortcuts
+
+On Windows, use Ctrl in place of ⌘.
 
 | Keys | Action |
 |---|---|
@@ -130,6 +149,26 @@ The result is `installers/Navify-<version>-arm64.dmg`. It replaces installers of
 
 The icon is drawn by `swift tool/make_icon.swift`.
 
+## Build for Windows
+
+This runs on the same Mac. Install the tools once:
+
+```sh
+brew install mingw-w64 makensis
+```
+
+Then build:
+
+```sh
+scripts/build_windows.sh
+```
+
+The result is `installers/Navify-<version>-Windows-setup.exe`.
+
+`flutter build windows` itself runs on Windows only, so the script does its steps one by one. MinGW compiles the C++ part. Flutter's compiler of Dart code for Windows exists only as an `.exe`, and [Wine](https://github.com/Gcenx/macOS_Wine_builds) runs it. The first build downloads Wine and Flutter's files for Windows, about 330 MB, checks their SHA-256 and keeps them in `build/windows_tools/`. Nothing is installed in the system. Later builds take about 15 seconds.
+
+After a change of the Flutter version, the script stops at a file it does not expect. Put the new SHA-256 sums into it.
+
 ## Build for Android
 
 Android Studio is not needed. Install the tools once:
@@ -158,11 +197,14 @@ scripts/build_android.sh --new-key
 ## Release
 
 1. Raise `version` in `pubspec.yaml`, including the number after `+`. Android refuses an update without that.
-2. Run the tests, then `scripts/build_macos.sh` and `scripts/build_android.sh`.
+2. Run the tests, commit and push `main`.
+3. Run `scripts/build_macos.sh`, `scripts/build_android.sh` and `scripts/build_windows.sh`.
+4. Create the release `v<version>` with the three files from `installers/`.
 
 ## Known limitations
 
 - The Android version has been tested on an emulator of a foldable phone with Android 16, not on a real phone. An hour of music with the screen off, Bluetooth headphones and Android 17 have not been tried.
+- The Windows version has been tested in Wine on a Mac, not on a real PC with Windows 10 or 11. Installing, updating, signing in, playing, the tray and removing worked there. The media panel of Windows, media keys and drawing with a real graphics card could not be tried.
 - After a cold start, headphone buttons work once something has been played in Navify.
 - Android 15 and newer allow about six hours of downloading a day in the background. The rest continues when Navify is open.
 - On a phone, songs are chosen one at a time.
@@ -178,6 +220,7 @@ scripts/build_android.sh --new-key
 | `This version of Navidrome cannot do that` | Covers of playlists need a newer server. Update it |
 | `Offline` in the top bar | Navify keeps trying by itself. Click it to try at once |
 | A song does not play in a lower quality | The server needs ffmpeg to convert it. Choose Original in Settings |
+| `Windows protected your PC` | See [Install on Windows](#install-on-windows) |
 | `App not installed` on the phone | The installed version is signed with another key. Remove it first; its downloads and settings go with it |
 | Music stops with the screen off | See step 3 of [Install on Android](#install-on-android) |
 | `There is no signing key` | See [Build for Android](#build-for-android) |

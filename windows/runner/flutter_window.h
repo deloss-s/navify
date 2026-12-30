@@ -6,9 +6,15 @@
 
 #include <memory>
 
+#include "platform_channel.h"
+#include "tray_icon.h"
 #include "win32_window.h"
 
-// A window that does nothing but host a Flutter view.
+// Messages between running copies of the app, and from its installer.
+UINT ShowMessage();
+UINT QuitMessage();
+
+// The app's window. It remembers its place, and can live on in the tray.
 class FlutterWindow : public Win32Window {
  public:
   // Creates a new FlutterWindow hosting a Flutter view running |project|.
@@ -23,11 +29,21 @@ class FlutterWindow : public Win32Window {
                          LPARAM const lparam) noexcept override;
 
  private:
+  void BringUp();
+  void Quit();
+  void OnTray(UINT event, POINT position);
+  void SavePlace();
+  // Returns how to show the window.
+  int RestorePlace();
+
   // The project to run.
   flutter::DartProject project_;
 
   // The Flutter instance hosted by this window.
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
+  std::unique_ptr<PlatformChannel> channel_;
+  TrayIcon tray_;
+  bool quitting_ = false;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

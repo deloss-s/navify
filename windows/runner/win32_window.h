@@ -12,6 +12,9 @@
 // rendering and input handling
 class Win32Window {
  public:
+  // A second copy of the app and the installer find the window by it.
+  static constexpr wchar_t kClassName[] = L"NavifyWindow";
+
   struct Point {
     unsigned int x;
     unsigned int y;
@@ -87,7 +90,7 @@ class Win32Window {
   // Retrieves a class instance pointer for |window|
   static Win32Window* GetThisFromHandle(HWND const window) noexcept;
 
-  // Update the window frame's theme to match the system theme.
+  // Makes the window frame as dark as the app.
   static void UpdateTheme(HWND const window);
 
   bool quit_on_close_ = false;

@@ -1,7 +1,7 @@
 name: navify
 description: "A music player for a personal Navidrome server."
 publish_to: 'none'
-version: 0.4.0+4
+version: 0.5.0+5
 
 environment:
   sdk: ^3.14.4
@@ -26,6 +26,9 @@ flutter:
   uses-material-design: true
   assets:
     - assets/fonts/OFL.txt
+    # The authorities that Mozilla trusts, from https://curl.se/docs/caextract.html
+    - path: assets/cacert.pem
+      platforms: [windows]
   fonts:
     - family: Inter
       fonts:

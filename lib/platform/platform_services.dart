@@ -50,6 +50,12 @@ abstract interface class PlatformServices {
   /// shortcuts must move the cursor and not skip tracks.
   void updateMenu({required bool signedIn, required bool typing});
 
+  /// Whether the app can live on next to the clock without its window.
+  bool get hasTray;
+
+  /// Whether closing the window hides it there instead of ending the app.
+  void setCloseToTray(bool on);
+
   /// Moves the window with the mouse, which is already down.
   void startWindowDrag();
 

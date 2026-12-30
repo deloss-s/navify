@@ -18,7 +18,13 @@ void main() {
   late List<String> scrobbles;
   late List<String> errors;
 
-  Future<void> settle() => pumpEventQueue(times: 50);
+  Future<void> settle() async {
+    await pumpEventQueue(times: 50);
+    // Files take longer there.
+    if (Platform.isWindows) {
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    }
+  }
 
   PlayerController create({Quality quality = Quality.original}) {
     engine = FakeEngine();
@@ -152,10 +158,18 @@ void main() {
   });
 
   group('listens', () {
+    /// Each is on disk before it goes to the server, and disks can be slow.
+    Future<void> reported(int count) async {
+      for (var tries = 0; tries < 200 && scrobbles.length < count; tries++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      await settle();
+    }
+
     test('are reported once, and the current song at its start', () async {
       await player.playSongs(songs(2), source: 'Album');
       engine.run(199);
-      await settle();
+      await reported(2);
       expect(scrobbles, ['s0 false', 's0 true']);
     });
 
@@ -176,7 +190,7 @@ void main() {
       engine.run(199);
       engine.eventSink.add(EngineEvent.advanced);
       engine.run(199);
-      await settle();
+      await reported(4);
       expect(scrobbles.where((s) => s.endsWith('true')), hasLength(2));
     });
   });

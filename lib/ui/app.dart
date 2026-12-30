@@ -30,6 +30,7 @@ class _NavifyAppState extends ConsumerState<NavifyApp> {
     LogicalKeyboardKey.keyK: MenuCommand.search,
     LogicalKeyboardKey.keyL: MenuCommand.like,
     LogicalKeyboardKey.keyR: MenuCommand.refresh,
+    LogicalKeyboardKey.keyP: MenuCommand.playPause,
     LogicalKeyboardKey.arrowRight: MenuCommand.next,
     LogicalKeyboardKey.arrowLeft: MenuCommand.previous,
     LogicalKeyboardKey.arrowUp: MenuCommand.volumeUp,
@@ -62,6 +63,11 @@ class _NavifyAppState extends ConsumerState<NavifyApp> {
     );
     FocusManager.instance.addListener(_onFocus);
     _updateMenu();
+    ref.listenManual(
+      settingsProvider.select((s) => s.closeToTray),
+      (_, on) => _services.platform.setCloseToTray(on),
+      fireImmediately: true,
+    );
   }
 
   @override
@@ -159,7 +165,9 @@ class _NavifyAppState extends ConsumerState<NavifyApp> {
           !keys.isControlPressed && !keys.isMetaPressed && !keys.isAltPressed;
       if (plain && !_typing) command = MenuCommand.playPause;
     } else if (!_services.platform.menuHandlesShortcuts &&
-        keys.isControlPressed) {
+        keys.isControlPressed &&
+        // AltGr, which types letters, is reported as both.
+        !keys.isAltPressed) {
       final arrow = const {
         MenuCommand.next,
         MenuCommand.previous,
