@@ -40,6 +40,9 @@ class SubsonicClient {
   final Random _random;
   Set<String> _extensions = const {};
 
+  /// The token of Navidrome's own API.
+  String? _session;
+
   /// Signs in and learns which extensions the server has.
   Future<void> connect() async {
     await _call('ping');
@@ -219,6 +222,20 @@ class SubsonicClient {
 
   Future<void> deletePlaylist(String id) => _call('deletePlaylist', {'id': id});
 
+  /// Makes [png] the cover of the playlist on the server.
+  Future<void> setPlaylistCover(String id, Uint8List png) => _native(
+    () => http.MultipartRequest('POST', _playlistImage(id))
+      ..files.add(
+        http.MultipartFile.fromBytes('image', png, filename: 'cover.png'),
+      ),
+  );
+
+  /// Goes back to the cover that the server makes from the songs.
+  Future<void> removePlaylistCover(String id) =>
+      _native(() => http.Request('DELETE', _playlistImage(id)));
+
+  Uri _playlistImage(String id) => _path(['api', 'playlist', id, 'image']);
+
   // Playback
 
   /// Reports a listen, or with [submission] false what is playing now.
@@ -255,6 +272,9 @@ class SubsonicClient {
     },
   });
 
+  /// Throws [ApiErrorKind.notFound] when there is no cover, or none yet: the
+  /// server draws those of playlists a moment after a change. Until then it
+  /// sends a picture of its own, marked as not to be kept.
   Future<Uint8List> coverArt(String id, {required int size}) async {
     final response = await _send(
       http.Request('GET', _url('getCoverArt', {'id': id, 'size': '$size'})),
@@ -262,6 +282,9 @@ class SubsonicClient {
     final type = response.headers['content-type'] ?? '';
     if (!type.startsWith('image/')) {
       _parse(response); // Throws the error the server put there.
+      throw const ApiError(ApiErrorKind.notFound);
+    }
+    if (response.headers['cache-control'] == 'no-store') {
       throw const ApiError(ApiErrorKind.notFound);
     }
     return response.bodyBytes;
@@ -297,9 +320,56 @@ class SubsonicClient {
     };
   }
 
-  Uri _endpoint(String method) => config.url.replace(
-    pathSegments: [...config.url.pathSegments, 'rest', method],
+  Uri _endpoint(String method) => _path(['rest', method]);
+
+  Uri _path(List<String> segments) => config.url.replace(
+    pathSegments: [...config.url.pathSegments, ...segments],
   );
+
+  /// Sends a request to Navidrome's own API, for what Subsonic does not cover.
+  /// That API wants a session instead of a signed request.
+  Future<void> _native(http.BaseRequest Function() request) async {
+    Future<void> send() async {
+      final token = _session ??= await _openSession();
+      await _send(request()..headers['x-nd-authorization'] = 'Bearer $token');
+    }
+
+    try {
+      try {
+        await send();
+      } on ApiError catch (error) {
+        if (error.kind != ApiErrorKind.badCredentials) rethrow;
+        // The session has run out.
+        _session = null;
+        await send();
+      }
+    } on ApiError catch (error) {
+      throw switch (error.kind) {
+        ApiErrorKind.notNavidrome => const ApiError(ApiErrorKind.unsupported),
+        // The password itself is fine, or nothing else would work.
+        ApiErrorKind.badCredentials => const ApiError(ApiErrorKind.forbidden),
+        _ => error,
+      };
+    }
+  }
+
+  Future<String> _openSession() async {
+    final response = await _send(
+      http.Request('POST', _path(['auth', 'login']))
+        ..headers['content-type'] = 'application/json'
+        ..body = jsonEncode({
+          'username': config.username,
+          'password': config.password,
+        }),
+    );
+    try {
+      final body = jsonDecode(utf8.decode(response.bodyBytes));
+      if (body case {'token': final String token}) return token;
+    } on FormatException {
+      // Some other page.
+    }
+    throw const ApiError(ApiErrorKind.unsupported);
+  }
 
   Uri _url(String method, Map<String, Object> parameters) =>
       _endpoint(method).replace(queryParameters: {..._auth(), ...parameters});
@@ -353,7 +423,7 @@ class SubsonicClient {
         ApiErrorKind.server,
         'HTTP ${response.statusCode}',
       ),
-      404 => throw const ApiError(ApiErrorKind.notNavidrome),
+      404 || 405 => throw const ApiError(ApiErrorKind.notNavidrome),
       _ => response,
     };
   }

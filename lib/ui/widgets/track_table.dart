@@ -265,14 +265,14 @@ class _DragLabel extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(left: 14, top: 10),
     child: Material(
-      color: AppColors.accent,
+      color: context.accent,
       borderRadius: BorderRadius.circular(6),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         child: Text(
           songs.length == 1 ? songs.single.title : count(songs.length, 'song'),
-          style: const TextStyle(
-            color: AppColors.onAccent,
+          style: TextStyle(
+            color: context.onAccent,
             fontWeight: FontWeight.w600,
           ),
         ),
@@ -340,139 +340,141 @@ class _TrackRowState extends ConsumerState<TrackRow> {
       },
       child: Semantics(
         selected: widget.selected,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: widget.onTap,
-          onSecondaryTapUp: (details) => widget.onMenu(details.globalPosition),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: widget.selected
-                  ? AppColors.selected
-                  : active
-                  ? AppColors.hover
-                  : null,
-              borderRadius: BorderRadius.circular(6),
-              border: widget.dropAbove
-                  ? const Border(
-                      top: BorderSide(color: AppColors.accent, width: 2),
-                    )
-                  : _focused
-                  ? Border.all(color: AppColors.accent)
-                  : null,
-            ),
-            child: Row(
-              children: [
-                SizedBox(
-                  width: 52,
-                  child: Center(
-                    child: _hovered
-                        ? IconButton(
-                            tooltip: playing ? 'Pause' : 'Play "${song.title}"',
-                            onPressed: current
-                                ? ref.read(playerProvider).togglePlay
-                                : widget.onPlay,
-                            icon: Icon(
-                              playing
-                                  ? Icons.pause_rounded
-                                  : Icons.play_arrow_rounded,
-                              color: AppColors.text,
+        child: MenuArea(
+          onMenu: widget.onMenu,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.onTap,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: widget.selected
+                    ? AppColors.selected
+                    : active
+                    ? AppColors.hover
+                    : null,
+                borderRadius: BorderRadius.circular(6),
+                border: widget.dropAbove
+                    ? Border(top: BorderSide(color: context.accent, width: 2))
+                    : _focused
+                    ? Border.all(color: context.accent)
+                    : null,
+              ),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 52,
+                    child: Center(
+                      child: _hovered
+                          ? IconButton(
+                              tooltip: playing
+                                  ? 'Pause'
+                                  : 'Play "${song.title}"',
+                              onPressed: current
+                                  ? ref.read(playerProvider).togglePlay
+                                  : widget.onPlay,
+                              icon: Icon(
+                                playing
+                                    ? Icons.pause_rounded
+                                    : Icons.play_arrow_rounded,
+                                color: AppColors.text,
+                              ),
+                            )
+                          : playing
+                          ? Icon(
+                              Icons.graphic_eq_rounded,
+                              size: 18,
+                              color: context.accent,
+                              semanticLabel: 'Playing',
+                            )
+                          : Text(
+                              '${widget.number}',
+                              style: small.copyWith(
+                                color: current ? context.accent : null,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
                             ),
-                          )
-                        : playing
-                        ? const Icon(
-                            Icons.graphic_eq_rounded,
-                            size: 18,
-                            color: AppColors.accent,
-                            semanticLabel: 'Playing',
-                          )
-                        : Text(
-                            '${widget.number}',
-                            style: small.copyWith(
-                              color: current ? AppColors.accent : null,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
-                          ),
+                    ),
                   ),
-                ),
-                if (widget.showCover) ...[
-                  Cover(song.coverArt, size: 40),
-                  const SizedBox(width: 12),
-                ],
-                Expanded(
-                  flex: 5,
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        song.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 14,
-                          letterSpacing: 0,
-                          fontWeight: FontWeight.w500,
-                          color: current ? AppColors.accent : AppColors.text,
+                  if (widget.showCover) ...[
+                    Cover(song.coverArt, size: 40),
+                    const SizedBox(width: 12),
+                  ],
+                  Expanded(
+                    flex: 5,
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          song.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 14,
+                            letterSpacing: 0,
+                            fontWeight: FontWeight.w500,
+                            color: current ? context.accent : AppColors.text,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        LinkText(
+                          song.artist,
+                          style: small,
+                          onTap: song.artistId == null
+                              ? null
+                              : () => history.open(ArtistPage(song.artistId!)),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (widget.showAlbum) ...[
+                    const SizedBox(width: 16),
+                    Expanded(
+                      flex: 4,
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: LinkText(
+                          song.album,
+                          style: small,
+                          onTap: song.albumId == null
+                              ? null
+                              : () => history.open(AlbumPage(song.albumId!)),
                         ),
                       ),
-                      const SizedBox(height: 3),
-                      LinkText(
-                        song.artist,
-                        style: small,
-                        onTap: song.artistId == null
-                            ? null
-                            : () => history.open(ArtistPage(song.artistId!)),
-                      ),
-                    ],
-                  ),
-                ),
-                if (widget.showAlbum) ...[
-                  const SizedBox(width: 16),
-                  Expanded(
-                    flex: 4,
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: LinkText(
-                        song.album,
-                        style: small,
-                        onTap: song.albumId == null
-                            ? null
-                            : () => history.open(AlbumPage(song.albumId!)),
+                    ),
+                  ],
+                  const SizedBox(width: 8),
+                  LikeButton(song.id, liked: song.starred, quiet: !active),
+                  SizedBox(
+                    width: 52,
+                    child: Text(
+                      formatTime(song.duration),
+                      textAlign: TextAlign.right,
+                      style: small.copyWith(
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                   ),
+                  Opacity(
+                    opacity: active ? 1 : 0,
+                    child: Builder(
+                      builder: (context) => IconButton(
+                        tooltip: 'More',
+                        onPressed: () {
+                          final box = context.findRenderObject()! as RenderBox;
+                          widget.onMenu(
+                            box.localToGlobal(box.size.bottomLeft(Offset.zero)),
+                          );
+                        },
+                        icon: const Icon(Icons.more_horiz_rounded),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
                 ],
-                const SizedBox(width: 8),
-                LikeButton(song.id, liked: song.starred, quiet: !active),
-                SizedBox(
-                  width: 52,
-                  child: Text(
-                    formatTime(song.duration),
-                    textAlign: TextAlign.right,
-                    style: small.copyWith(
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ),
-                Opacity(
-                  opacity: active ? 1 : 0,
-                  child: Builder(
-                    builder: (context) => IconButton(
-                      tooltip: 'More',
-                      onPressed: () {
-                        final box = context.findRenderObject()! as RenderBox;
-                        widget.onMenu(
-                          box.localToGlobal(box.size.bottomLeft(Offset.zero)),
-                        );
-                      },
-                      icon: const Icon(Icons.more_horiz_rounded),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 6),
-              ],
+              ),
             ),
           ),
         ),

@@ -65,7 +65,7 @@ class _MediaCardState extends State<MediaCard> {
             color: _hovered || _focused ? AppColors.hover : null,
             borderRadius: BorderRadius.circular(8),
             border: Border.all(
-              color: _focused ? AppColors.accent : Colors.transparent,
+              color: _focused ? context.accent : Colors.transparent,
             ),
           ),
           child: Column(

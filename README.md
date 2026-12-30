@@ -33,6 +33,13 @@ Enter the address of your server, for example `https://music.example.com`, and y
 
 In lists, a double click plays from that song on, ⇧ and ⌘ select several, and a right click opens the menu. Songs can be dragged onto a playlist, or inside one to reorder it.
 
+## Playlists
+
+- The pencil above your playlists turns on arranging: drag them into your own order and hide those you do not need. Hidden ones can still be found with the search there. The server has no place for either, so both stay on this computer.
+- **Edit cover** in the menu of your playlist makes a cover from its name and simple shapes, and saves it on the server. **Remove cover** returns the one the server makes itself. This works with Navidrome 0.64.2; an older server may not support it.
+
+The accent color is in Settings.
+
 ## Develop on macOS
 
 You need a Mac with Apple Silicon and:
@@ -103,6 +110,7 @@ The icon is drawn by `swift tool/make_icon.swift`.
 | `Cannot reach the server` | Check the address, and whether it opens in a browser on this Mac |
 | `The server's certificate is not valid` | See [Connect](#connect) about your own authority. Navify never skips this check |
 | `There is no Navidrome server at this address` | The address leads to another site. If Navidrome runs under a path, include it |
+| `This version of Navidrome cannot do that` | Covers of playlists need a newer server. Update it |
 | `Offline` in the top bar | Navify keeps trying by itself. Click it to try at once |
 | A song does not play in a lower quality | The server needs ffmpeg to convert it. Choose Original in Settings |
 | `Xcode not installed` | `flutter build macos` and `flutter run` need the full Xcode. Use `scripts/build_macos.sh` |

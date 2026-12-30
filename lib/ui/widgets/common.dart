@@ -248,18 +248,22 @@ class PlayCircle extends StatelessWidget {
     required this.onPressed,
     this.size = 48,
     this.playing = false,
-    this.color = AppColors.accent,
+    this.color,
     this.label = 'Play',
   });
 
   final VoidCallback? onPressed;
   final double size;
   final bool playing;
-  final Color color;
+
+  /// The accent when null.
+  final Color? color;
   final String label;
 
   @override
-  Widget build(BuildContext context) => IconButton(
+  Widget build(BuildContext context) => _button(color ?? context.accent);
+
+  Widget _button(Color color) => IconButton(
     tooltip: playing ? 'Pause' : label,
     onPressed: onPressed,
     style: ButtonStyle(
@@ -274,7 +278,7 @@ class PlayCircle extends StatelessWidget {
             ? Color.lerp(color, Colors.white, 0.18)
             : color,
       ),
-      foregroundColor: const WidgetStatePropertyAll(AppColors.onAccent),
+      foregroundColor: WidgetStatePropertyAll(onColor(color)),
       side: WidgetStateProperty.resolveWith(
         (states) => states.contains(WidgetState.focused)
             ? const BorderSide(color: AppColors.text, width: 2)

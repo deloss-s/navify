@@ -185,6 +185,9 @@ class ArtistInfo {
   final List<Artist> similar;
 }
 
+/// Stands between the ID of a cover and its version, which only the app uses.
+const coverVersionMark = '#';
+
 class Playlist {
   const Playlist({
     required this.id,
@@ -206,7 +209,11 @@ class Playlist {
     comment: _string(json['comment']),
     owner: _string(json['owner']),
     readOnly: json['readonly'] == true,
-    coverArt: json['coverArt'] == null ? null : _string(json['coverArt']),
+    // The server keeps the ID when the picture changes. With the time of the
+    // change it is never mistaken for the old one.
+    coverArt: json['coverArt'] == null
+        ? null
+        : '${json['coverArt']}$coverVersionMark${json['changed'] ?? ''}',
     created: _date(json['created']),
     changed: _date(json['changed']),
     songCount: _int(json['songCount']) ?? 0,

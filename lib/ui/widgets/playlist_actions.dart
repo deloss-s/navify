@@ -8,11 +8,12 @@ import '../../state/library.dart';
 import '../../state/session.dart';
 import '../../state/ui_state.dart';
 import 'common.dart';
+import 'cover_editor.dart';
 import 'media_card.dart';
 import 'song_menu.dart';
 
-/// What can be done with a playlist. Smart ones and those of others can only
-/// be played.
+/// What can be done with a playlist. Smart ones can get another cover, those of
+/// others can only be played.
 List<PopupMenuEntry<VoidCallback>> playlistActions(
   BuildContext context,
   WidgetRef ref,
@@ -23,6 +24,12 @@ List<PopupMenuEntry<VoidCallback>> playlistActions(
     'Play',
     () => unawaited(playPlaylist(ref, playlist.id)),
   ),
+  if (playlist.isOwnedBy(ref.read(sessionProvider).username))
+    menuItem(
+      Icons.palette_outlined,
+      'Edit cover',
+      () => unawaited(editCover(context, playlist)),
+    ),
   if (playlist.isEditableBy(ref.read(sessionProvider).username)) ...[
     menuItem(
       Icons.edit_outlined,

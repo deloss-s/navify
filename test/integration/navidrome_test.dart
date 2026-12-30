@@ -6,6 +6,7 @@ library;
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -19,6 +20,7 @@ import 'package:navify/player/mpv_player_engine.dart';
 import 'package:navify/player/player_controller.dart';
 import 'package:navify/player/scrobbler.dart';
 import 'package:navify/state/app_services.dart';
+import 'package:navify/ui/widgets/cover_art.dart';
 
 ServerConfig _config(String password) => ServerConfig(
   url: Uri.parse('http://localhost:14533'),
@@ -106,6 +108,40 @@ void main() {
     );
     expect(smart.isSmartFor('admin'), isTrue);
     expect(smart.isEditableBy('admin'), isFalse);
+  });
+
+  test('changes the cover of playlists, smart ones too', () async {
+    final id = (await client.createPlaylist('Cover')).id;
+    addTearDown(() => client.deletePlaylist(id));
+    final smart = (await client.playlists()).firstWhere((p) => p.readOnly).id;
+    const design = CoverDesign(
+      title: 'Тест',
+      style: CoverStyle.rays,
+      palette: 1,
+      seed: 3,
+    );
+    final png = await design.toPng();
+    for (final id in [id, smart]) {
+      final before = await client.playlist(id);
+      Future<Uint8List> cover() => client.coverArt('pl-$id', size: 100);
+      await client.setPlaylistCover(id, png);
+      final after = await client.playlist(id);
+      expect(after.coverArt, isNot(before.coverArt));
+      final own = await cover();
+      await client.removePlaylistCover(id);
+      // Nothing at first, then one made from the songs, if there are any.
+      Uint8List? automatic;
+      for (var i = 0; i < 10 && automatic == null; i++) {
+        try {
+          automatic = await cover();
+        } on ApiError catch (error) {
+          expect(error.kind, ApiErrorKind.notFound);
+          await Future<void>.delayed(const Duration(milliseconds: 500));
+        }
+      }
+      expect(automatic, id == smart ? isNotNull : isNull);
+      expect(automatic, isNot(own));
+    }
   });
 
   test('likes a song and takes it back', () async {

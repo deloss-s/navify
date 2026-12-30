@@ -69,6 +69,9 @@ class FakeServer {
   String password = 'secret';
   final calls = <(String, Map<String, List<String>>)>[];
 
+  /// Requests to Navidrome's own API.
+  final native = <http.Request>[];
+
   final songs = [
     for (var i = 0; i < 3; i++)
       {
@@ -116,6 +119,12 @@ class FakeServer {
 
   Future<http.Response> handle(http.Request request) async {
     if (down) throw http.ClientException('no route');
+    final path = request.url.path;
+    if (path == '/auth/login') return http.Response('{"token":"jwt"}', 200);
+    if (path.startsWith('/api/')) {
+      native.add(request);
+      return http.Response('{"status":"ok"}', 200);
+    }
     final method = request.url.pathSegments.last.replaceAll('.view', '');
     final parameters = {
       ...request.url.queryParametersAll,

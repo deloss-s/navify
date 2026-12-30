@@ -34,12 +34,27 @@ void main() {
       for (final front in [
         AppColors.text,
         AppColors.textMuted,
-        AppColors.accent,
         AppColors.error,
       ]) {
         expect(contrast(back, front), greaterThan(4.5));
       }
     }
-    expect(contrast(AppColors.accent, AppColors.onAccent), greaterThan(4.5));
+  });
+
+  test('any accent can be read, and read on', () {
+    for (final accent in [
+      ...accentPresets.values,
+      for (var hue = 0; hue < 360; hue += 3) accentOfHue(hue.toDouble()),
+    ]) {
+      for (final back in [
+        AppColors.background,
+        AppColors.surface,
+        AppColors.raised,
+      ]) {
+        expect(contrast(accent, back), greaterThan(4.5));
+      }
+      expect(contrast(accent, onColor(accent)), greaterThan(4.5));
+      expect(contrast(accentShade(accent), AppColors.text), greaterThan(4.5));
+    }
   });
 }

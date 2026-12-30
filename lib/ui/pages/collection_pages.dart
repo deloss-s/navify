@@ -9,6 +9,7 @@ import '../../state/session.dart';
 import '../../state/ui_state.dart';
 import '../format.dart';
 import '../sidebar.dart';
+import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/cover.dart';
 import '../widgets/playlist_actions.dart';
@@ -118,7 +119,7 @@ class PlaylistView extends ConsumerWidget {
                 ],
                 actions: [
                   ...playActions(ref, playlist.songs, playlist.name),
-                  if (editable)
+                  if (playlist.isOwnedBy(user))
                     _MoreButton(
                       (position) => showActions(
                         context,
@@ -179,7 +180,7 @@ class LikedView extends ConsumerWidget {
       kind: 'Playlist',
       title: 'Liked Songs',
       art: const LikedCover(radius: 8),
-      color: const Color(0xFF6B2F45),
+      color: accentShade(context.accent),
       songs: songs,
       empty: const Notice(
         icon: Icons.favorite_border_rounded,

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -26,6 +27,23 @@ PopupMenuItem<VoidCallback> menuItem(
   ),
 );
 
+/// Opens a menu as soon as the secondary button goes down. A tap recognizer
+/// would wait for the release.
+class MenuArea extends StatelessWidget {
+  const MenuArea({super.key, required this.onMenu, required this.child});
+
+  final void Function(Offset position)? onMenu;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    onPointerDown: (event) {
+      if (event.buttons == kSecondaryButton) onMenu?.call(event.position);
+    },
+    child: child,
+  );
+}
+
 /// Opens a menu at [position] on the screen and runs what was chosen.
 Future<void> showActions(
   BuildContext context,
@@ -35,6 +53,8 @@ Future<void> showActions(
   final overlay = Overlay.of(context).context.findRenderObject()! as RenderBox;
   final action = await showMenu(
     context: context,
+    // At once, like the menus of the system.
+    popUpAnimationStyle: AnimationStyle.noAnimation,
     position: RelativeRect.fromRect(
       overlay.globalToLocal(position) & Size.zero,
       Offset.zero & overlay.size,

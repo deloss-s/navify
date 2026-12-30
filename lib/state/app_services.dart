@@ -1,5 +1,7 @@
 import 'dart:io';
+import 'dart:typed_data';
 
+import '../api/api_error.dart';
 import '../api/models.dart';
 import '../api/subsonic_client.dart';
 import '../data/cover_cache.dart';
@@ -98,8 +100,23 @@ class ServerLibrary implements PlayerSource {
     DateTime? time,
   }) => _signedIn.scrobble(id, submission: submission, time: time);
 
-  Future<File> cover(String id, int size) =>
-      _covers.get(id, size, (id, size) => _signedIn.coverArt(id, size: size));
+  Future<File> cover(String id, int size) => _covers.get(id, size, _load);
+
+  Future<Uint8List> _load(String id, int size) async {
+    final plain = id.split(coverVersionMark).first;
+    // Only playlists have a version, and only theirs may take a while.
+    if (plain != id) {
+      for (final seconds in const [1, 2, 4]) {
+        try {
+          return await _signedIn.coverArt(plain, size: size);
+        } on ApiError catch (error) {
+          if (error.kind != ApiErrorKind.notFound) rethrow;
+          await Future<void>.delayed(Duration(seconds: seconds));
+        }
+      }
+    }
+    return _signedIn.coverArt(plain, size: size);
+  }
 
   @override
   Uri streamUrl(

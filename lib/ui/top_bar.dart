@@ -161,7 +161,7 @@ class _SearchFieldState extends ConsumerState<_SearchField> {
           ),
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(18),
-            borderSide: const BorderSide(color: AppColors.accent, width: 1.5),
+            borderSide: BorderSide(color: context.accent, width: 1.5),
           ),
         ),
       ),

@@ -122,10 +122,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             padding: const EdgeInsets.only(top: 8),
                             child: Row(
                               children: [
-                                const Icon(
+                                Icon(
                                   Icons.lock_open_rounded,
                                   size: 16,
-                                  color: AppColors.accent,
+                                  color: context.accent,
                                 ),
                                 const SizedBox(width: 8),
                                 Expanded(

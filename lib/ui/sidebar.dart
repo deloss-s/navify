@@ -11,6 +11,7 @@ import 'format.dart';
 import 'theme.dart';
 import 'widgets/common.dart';
 import 'widgets/cover.dart';
+import 'widgets/cover_editor.dart';
 import 'widgets/media_card.dart';
 import 'widgets/playlist_actions.dart';
 import 'widgets/song_menu.dart';
@@ -29,14 +30,17 @@ enum LibraryFilter {
 enum LibrarySort {
   name('Name'),
   recent('Recently added'),
-  artist('Artist');
+  artist('Artist'),
+
+  /// As arranged in the editing mode.
+  custom('My order');
 
   const LibrarySort(this.label);
 
   final String label;
 
   static List<LibrarySort> of(LibraryFilter filter) => switch (filter) {
-    LibraryFilter.playlists => [name, recent],
+    LibraryFilter.playlists => [custom, name, recent],
     LibraryFilter.albums => [recent, name, artist],
     LibraryFilter.artists => [name],
   };
@@ -58,6 +62,13 @@ class _Entry {
     this.onPlay,
   });
 
+  static const likedSongs = _Entry(
+    title: 'Liked Songs',
+    subtitle: 'Songs you liked',
+    page: LikedPage(),
+    liked: true,
+  );
+
   final String title;
   final String subtitle;
   final AppPage page;
@@ -71,6 +82,9 @@ class _Entry {
   final String artist;
   final Playlist? playlist;
   final VoidCallback? onPlay;
+
+  /// The name of a playlist in the settings.
+  String get id => playlist?.id ?? 'liked';
 }
 
 /// Your Library: everything on the server, on the left side of the window.
@@ -92,6 +106,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
   };
   final _search = TextEditingController();
   bool _searching = false;
+  bool _editing = false;
 
   @override
   void dispose() {
@@ -173,39 +188,144 @@ class _SidebarState extends ConsumerState<Sidebar> {
     };
   }
 
-  /// Filters by the search field and sorts.
+  /// Filters by the search field and sorts. A search finds hidden playlists
+  /// too.
   List<_Entry> _arrange(List<_Entry> entries) {
+    final (order, hidden) = ref.watch(
+      settingsProvider.select((s) => (s.playlistOrder, s.hiddenPlaylists)),
+    );
     final query = _searching ? _search.text.trim().toLowerCase() : '';
-    int byName(_Entry a, _Entry b) =>
-        a.title.toLowerCase().compareTo(b.title.toLowerCase());
     final shown = [
       for (final entry in entries)
-        if (query.isEmpty ||
-            entry.title.toLowerCase().contains(query) ||
-            entry.artist.toLowerCase().contains(query))
+        if (query.isEmpty
+            ? entry.playlist == null || !hidden.contains(entry.id)
+            : entry.title.toLowerCase().contains(query) ||
+                  entry.artist.toLowerCase().contains(query))
           entry,
     ];
+    final withLiked =
+        _filter == LibraryFilter.playlists &&
+        query.isEmpty &&
+        !hidden.contains(_Entry.likedSongs.id);
     final old = DateTime(0);
-    shown.sort(switch (_sorts[_filter]!) {
-      LibrarySort.name => byName,
-      LibrarySort.recent => (a, b) => (b.added ?? old).compareTo(
-        a.added ?? old,
-      ),
-      LibrarySort.artist => (a, b) {
-        final order = a.artist.toLowerCase().compareTo(b.artist.toLowerCase());
-        return order != 0 ? order : byName(a, b);
-      },
+    switch (_sorts[_filter]!) {
+      case LibrarySort.custom:
+        return _inMyOrder([if (withLiked) _Entry.likedSongs, ...shown], order);
+      case LibrarySort.name:
+        shown.sort(_byName);
+      case LibrarySort.recent:
+        shown.sort((a, b) => (b.added ?? old).compareTo(a.added ?? old));
+      case LibrarySort.artist:
+        shown.sort((a, b) {
+          final byArtist = a.artist.toLowerCase().compareTo(
+            b.artist.toLowerCase(),
+          );
+          return byArtist != 0 ? byArtist : _byName(a, b);
+        });
+    }
+    return [if (withLiked) _Entry.likedSongs, ...shown];
+  }
+
+  static int _byName(_Entry a, _Entry b) =>
+      a.title.toLowerCase().compareTo(b.title.toLowerCase());
+
+  /// Playlists without a place yet come last, by name. Liked Songs come first.
+  static List<_Entry> _inMyOrder(List<_Entry> entries, List<String> order) {
+    final places = {for (final (i, id) in order.indexed) id: i};
+    int place(_Entry entry) =>
+        places[entry.id] ?? (entry.liked ? -1 : order.length);
+    return [...entries]..sort((a, b) {
+      final byPlace = place(a).compareTo(place(b));
+      return byPlace != 0 ? byPlace : _byName(a, b);
     });
-    return [
-      if (_filter == LibraryFilter.playlists && query.isEmpty)
-        const _Entry(
-          title: 'Liked Songs',
-          subtitle: 'Songs you liked',
-          page: LikedPage(),
-          liked: true,
-        ),
-      ...shown,
-    ];
+  }
+
+  /// Every playlist, to be dragged around, shown and hidden.
+  Widget _editor(List<_Entry> playlists) {
+    final (order, hidden) = ref.watch(
+      settingsProvider.select((s) => (s.playlistOrder, s.hiddenPlaylists)),
+    );
+    final change = ref.read(settingsProvider.notifier).change;
+    final all = _inMyOrder([_Entry.likedSongs, ...playlists], order);
+    return ReorderableListView.builder(
+      padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+      buildDefaultDragHandles: false,
+      itemExtent: 60,
+      itemCount: all.length,
+      proxyDecorator: (child, _, _) => Material(
+        color: AppColors.raised,
+        borderRadius: BorderRadius.circular(6),
+        child: child,
+      ),
+      onReorderItem: (from, to) {
+        final moved = [for (final entry in all) entry.id];
+        moved.insert(to, moved.removeAt(from));
+        change((s) => s.copyWith(playlistOrder: moved));
+      },
+      itemBuilder: (context, index) {
+        final entry = all[index];
+        final shown = !hidden.contains(entry.id);
+        return Row(
+          key: ValueKey(entry.id),
+          children: [
+            Expanded(
+              child: ReorderableDragStartListener(
+                index: index,
+                child: MouseRegion(
+                  cursor: SystemMouseCursors.grab,
+                  child: Opacity(
+                    opacity: shown ? 1 : 0.4,
+                    child: ColoredBox(
+                      color: Colors.transparent,
+                      child: Row(
+                        children: [
+                          const Icon(Icons.drag_indicator_rounded, size: 18),
+                          const SizedBox(width: 6),
+                          SizedBox.square(
+                            dimension: 40,
+                            child: entry.liked
+                                ? const LikedCover()
+                                : Cover(entry.cover, icon: entry.icon),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              entry.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.titleSmall,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            IconButton(
+              tooltip: shown
+                  ? 'Hide "${entry.title}"'
+                  : 'Show "${entry.title}"',
+              isSelected: shown,
+              onPressed: () => change(
+                (s) => s.copyWith(
+                  hiddenPlaylists: shown
+                      ? {...s.hiddenPlaylists, entry.id}
+                      : ({...s.hiddenPlaylists}..remove(entry.id)),
+                ),
+              ),
+              icon: Icon(
+                shown
+                    ? Icons.visibility_outlined
+                    : Icons.visibility_off_outlined,
+                size: 18,
+              ),
+            ),
+          ],
+        );
+      },
+    );
   }
 
   @override
@@ -227,6 +347,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
               ..invalidate(albumsProvider)
               ..invalidate(artistsProvider),
             builder: (all) {
+              if (_editing && !widget.collapsed) return _editor(all);
               final shown = _arrange(all);
               if (shown.isEmpty) {
                 return widget.collapsed
@@ -235,7 +356,9 @@ class _SidebarState extends ConsumerState<Sidebar> {
                         icon: Icons.search_off_rounded,
                         text: _searching && _search.text.isNotEmpty
                             ? 'Nothing found'
-                            : 'Nothing here yet',
+                            : all.isEmpty
+                            ? 'Nothing here yet'
+                            : 'Every playlist is hidden',
                       );
               }
               if (grid && !widget.collapsed) {
@@ -307,21 +430,13 @@ class _SidebarState extends ConsumerState<Sidebar> {
       runSpacing: 6,
       children: [
         for (final filter in LibraryFilter.values)
-          ChoiceChip(
-            label: Text(filter.label),
+          PillButton(
+            label: filter.label,
             selected: _filter == filter,
-            showCheckmark: false,
-            labelStyle: TextStyle(
-              fontFamily: 'Inter',
-              fontSize: 12.5,
-              fontWeight: FontWeight.w500,
-              color: _filter == filter ? AppColors.onAccent : AppColors.text,
-            ),
-            backgroundColor: AppColors.raised,
-            selectedColor: AppColors.accent,
-            side: BorderSide.none,
-            shape: const StadiumBorder(),
-            onSelected: (_) => setState(() => _filter = filter),
+            onSelected: () => setState(() {
+              _filter = filter;
+              _editing = false;
+            }),
           ),
       ],
     ),
@@ -337,6 +452,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
             tooltip: _searching ? 'Close search' : 'Search in library',
             onPressed: () => setState(() {
               _searching = !_searching;
+              _editing = false;
               _search.clear();
             }),
             icon: Icon(_searching ? Icons.close_rounded : Icons.search_rounded),
@@ -359,7 +475,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
                   )
                 : const SizedBox(),
           ),
-          if (!_searching && LibrarySort.of(_filter).length > 1)
+          if (!_searching && !_editing && LibrarySort.of(_filter).length > 1)
             PopupMenuButton<LibrarySort>(
               tooltip: 'Sort',
               initialValue: _sorts[_filter],
@@ -376,16 +492,30 @@ class _SidebarState extends ConsumerState<Sidebar> {
                 ),
               ),
             ),
-          IconButton(
-            tooltip: grid ? 'Show as list' : 'Show as grid',
-            onPressed: () => ref
-                .read(settingsProvider.notifier)
-                .change((s) => s.copyWith(libraryGrid: !s.libraryGrid)),
-            icon: Icon(
-              grid ? Icons.view_list_rounded : Icons.grid_view_rounded,
-              size: 18,
+          if (_filter == LibraryFilter.playlists && !_searching)
+            IconButton(
+              tooltip: _editing ? 'Done' : 'Arrange playlists',
+              isSelected: _editing,
+              onPressed: () => setState(() {
+                _editing = !_editing;
+                _sorts[_filter] = LibrarySort.custom;
+              }),
+              icon: Icon(
+                _editing ? Icons.check_rounded : Icons.edit_outlined,
+                size: 18,
+              ),
             ),
-          ),
+          if (!_editing)
+            IconButton(
+              tooltip: grid ? 'Show as list' : 'Show as grid',
+              onPressed: () => ref
+                  .read(settingsProvider.notifier)
+                  .change((s) => s.copyWith(libraryGrid: !s.libraryGrid)),
+              icon: Icon(
+                grid ? Icons.view_list_rounded : Icons.grid_view_rounded,
+                size: 18,
+              ),
+            ),
         ],
       ),
     ),
@@ -428,7 +558,7 @@ class _EntryViewState extends ConsumerState<_EntryView> {
       overflow: TextOverflow.ellipsis,
       style: theme.titleSmall!.copyWith(
         fontSize: 13.5,
-        color: open ? AppColors.accent : null,
+        color: open ? context.accent : null,
       ),
     );
     final subtitle = Text(
@@ -484,34 +614,36 @@ class _EntryViewState extends ConsumerState<_EntryView> {
             onInvoke: (_) => show(),
           ),
         },
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: show,
-          onSecondaryTapUp: playlist == null
+        child: MenuArea(
+          onMenu: playlist == null
               ? null
-              : (details) => unawaited(
+              : (position) => unawaited(
                   showActions(
                     context,
-                    details.globalPosition,
+                    position,
                     playlistActions(context, ref, playlist),
                   ),
                 ),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-            decoration: BoxDecoration(
-              color: _dropping
-                  ? AppColors.selected
-                  : open || _hovered
-                  ? AppColors.hover
-                  : null,
-              borderRadius: BorderRadius.circular(6),
-              border: Border.all(
-                color: _focused || _dropping
-                    ? AppColors.accent
-                    : Colors.transparent,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: show,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              decoration: BoxDecoration(
+                color: _dropping
+                    ? AppColors.selected
+                    : open || _hovered
+                    ? AppColors.hover
+                    : null,
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(
+                  color: _focused || _dropping
+                      ? context.accent
+                      : Colors.transparent,
+                ),
               ),
+              child: content,
             ),
-            child: content,
           ),
         ),
       ),
@@ -558,10 +690,10 @@ class LikedCover extends StatelessWidget {
     child: DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(radius),
-        gradient: const LinearGradient(
+        gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [AppColors.accent, Color(0xFF8C3B5E)],
+          colors: [context.accent, accentShade(context.accent)],
         ),
       ),
       child: const FractionallySizedBox(

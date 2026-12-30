@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -204,6 +205,12 @@ class PlaylistEditor {
 
   Future<void> rename(String id, String name) =>
       _change(id, (client) => client.renamePlaylist(id, name));
+
+  Future<void> setCover(String id, Uint8List png) =>
+      _change(id, (client) => client.setPlaylistCover(id, png));
+
+  Future<void> removeCover(String id) =>
+      _change(id, (client) => client.removePlaylistCover(id));
 
   Future<void> delete(String id) async {
     await _run((client) => client.deletePlaylist(id));

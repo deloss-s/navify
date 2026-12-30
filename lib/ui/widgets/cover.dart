@@ -191,9 +191,3 @@ Color headerColor(Uint8List pixels) {
   }
   return color;
 }
-
-/// The WCAG contrast ratio, from 1 to 21.
-double contrast(Color a, Color b) {
-  final x = a.computeLuminance(), y = b.computeLuminance();
-  return (max(x, y) + 0.05) / (min(x, y) + 0.05);
-}

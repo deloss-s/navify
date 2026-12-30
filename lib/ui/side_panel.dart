@@ -150,59 +150,62 @@ class _QueueRowState extends ConsumerState<_QueueRow> {
               : player.jumpTo(widget.item.uid),
         ),
       },
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onDoubleTap: () => unawaited(
-          index == null ? player.togglePlay() : player.jumpTo(widget.item.uid),
-        ),
-        onSecondaryTapUp: (details) => unawaited(
-          showSongMenu(context, ref, details.globalPosition, [song]),
-        ),
-        child: Container(
-          margin: const EdgeInsets.symmetric(horizontal: 8),
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          decoration: BoxDecoration(
-            color: _active ? AppColors.hover : null,
-            borderRadius: BorderRadius.circular(6),
+      child: MenuArea(
+        onMenu: (position) =>
+            unawaited(showSongMenu(context, ref, position, [song])),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onDoubleTap: () => unawaited(
+            index == null
+                ? player.togglePlay()
+                : player.jumpTo(widget.item.uid),
           ),
-          child: Row(
-            children: [
-              Cover(song.coverArt, size: 40),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      song.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w500,
-                        color: index == null
-                            ? AppColors.accent
-                            : AppColors.text,
+          child: Container(
+            margin: const EdgeInsets.symmetric(horizontal: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            decoration: BoxDecoration(
+              color: _active ? AppColors.hover : null,
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: Row(
+              children: [
+                Cover(song.coverArt, size: 40),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        song.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w500,
+                          color: index == null
+                              ? context.accent
+                              : AppColors.text,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      song.artist,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ],
+                      const SizedBox(height: 3),
+                      Text(
+                        song.artist,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              if (index != null && _active)
-                IconButton(
-                  tooltip: 'Remove from queue',
-                  onPressed: () => player.removeFromQueue(widget.item.uid),
-                  icon: const Icon(Icons.close_rounded, size: 18),
-                ),
-            ],
+                if (index != null && _active)
+                  IconButton(
+                    tooltip: 'Remove from queue',
+                    onPressed: () => player.removeFromQueue(widget.item.uid),
+                    icon: const Icon(Icons.close_rounded, size: 18),
+                  ),
+              ],
+            ),
           ),
         ),
       ),

@@ -16,6 +16,13 @@ version=${full_version%+*}
 build_number=${full_version#*+}
 
 out=build/macos_clt
+bundle_id=$(setting PRODUCT_BUNDLE_IDENTIFIER)
+# A build of another entry point is a separate app for the system. It must not
+# touch the settings and the sign-in of the real one.
+if [ -n "${TARGET:-}" ]; then
+  out=build/macos_dev
+  bundle_id=$bundle_id.dev
+fi
 app="$out/$name.app"
 dmg="installers/$name-$version-arm64.dmg"
 rm -rf "$out"
@@ -89,7 +96,7 @@ iconutil -c icns "$iconset" -o "$app/Contents/Resources/AppIcon.icns"
 
 plist="$app/Contents/Info.plist"
 sed -e "s/\$(EXECUTABLE_NAME)/$name/" -e "s/\$(PRODUCT_NAME)/$name/" \
-  -e "s/\$(PRODUCT_BUNDLE_IDENTIFIER)/$(setting PRODUCT_BUNDLE_IDENTIFIER)/" \
+  -e "s/\$(PRODUCT_BUNDLE_IDENTIFIER)/$bundle_id/" \
   -e "s/\$(PRODUCT_COPYRIGHT)/$(setting PRODUCT_COPYRIGHT)/" \
   -e "s/\$(FLUTTER_BUILD_NAME)/$version/" -e "s/\$(FLUTTER_BUILD_NUMBER)/$build_number/" \
   -e "s/\$(MACOSX_DEPLOYMENT_TARGET)/$min_macos/" -e "s/\$(DEVELOPMENT_LANGUAGE)/en/" \

@@ -153,7 +153,9 @@ class _NavifyAppState extends ConsumerState<NavifyApp> {
     return MaterialApp(
       title: appName,
       debugShowCheckedModeBanner: false,
-      theme: buildTheme(),
+      theme: buildTheme(
+        Color(ref.watch(settingsProvider.select((s) => s.accent))),
+      ),
       scaffoldMessengerKey: messengerKey,
       builder: (context, child) => Focus(
         canRequestFocus: false,

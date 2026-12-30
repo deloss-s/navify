@@ -1,11 +1,11 @@
+import 'dart:math';
+
 import 'package:material_ui/material_ui.dart';
 
-/// Every color of the app. A light theme would be a second set of these.
-abstract final class AppColors {
-  /// Coral. The other candidate was sky blue, 0xFF7CC4FF.
-  static const accent = Color(0xFFFF8F6B);
-  static const onAccent = Color(0xFF1C0F0A);
+import '../data/settings.dart';
 
+/// Every color of the app except the accent, which the user chooses. A light theme would be a second set of these.
+abstract final class AppColors {
   static const background = Color(0xFF0E0F12);
   static const surface = Color(0xFF16181D);
   static const raised = Color(0xFF23262E);
@@ -18,12 +18,66 @@ abstract final class AppColors {
   static const error = Color(0xFFFFB4A9);
 }
 
-ThemeData buildTheme() {
-  const scheme = ColorScheme.dark(
-    primary: AppColors.accent,
-    onPrimary: AppColors.onAccent,
-    secondary: AppColors.accent,
-    onSecondary: AppColors.onAccent,
+/// Ready-made accents. The first one is the default.
+const accentPresets = {
+  'Coral': Color(Settings.defaultAccent),
+  'Amber': Color(0xFFFFC857),
+  'Lime': Color(0xFFC9E265),
+  'Mint': Color(0xFF7FE0C3),
+  'Sky': Color(0xFF7CC4FF),
+  'Lavender': Color(0xFFB9A2FF),
+  'Pink': Color(0xFFFF8AB5),
+  'Sand': Color(0xFFE6DCCB),
+};
+
+/// An accent of any [hue], from 0 to 360, light enough to be read on panels.
+Color accentOfHue(double hue) {
+  var lightness = 0.68;
+  while (true) {
+    final color = HSLColor.fromAHSL(1, hue % 360, 0.95, lightness).toColor();
+    if (contrast(color, AppColors.raised) >= 5) return color;
+    lightness += 0.02;
+  }
+}
+
+/// Black or white, whichever is easier to read on [color].
+Color onColor(Color color) {
+  const dark = Color(0xFF16110F);
+  return contrast(color, dark) >= contrast(color, Colors.white)
+      ? dark
+      : Colors.white;
+}
+
+/// The darker partner of the accent, for the page of liked songs.
+Color accentShade(Color accent) {
+  final hsl = HSLColor.fromColor(accent);
+  return HSLColor.fromAHSL(
+    1,
+    (hsl.hue - 40) % 360,
+    min(hsl.saturation, 0.42),
+    0.3,
+  ).toColor();
+}
+
+/// The WCAG contrast ratio, from 1 to 21.
+double contrast(Color a, Color b) {
+  final x = a.computeLuminance(), y = b.computeLuminance();
+  return (max(x, y) + 0.05) / (min(x, y) + 0.05);
+}
+
+extension AccentOf on BuildContext {
+  Color get accent => Theme.of(this).colorScheme.primary;
+  Color get onAccent => Theme.of(this).colorScheme.onPrimary;
+}
+
+ThemeData buildTheme(Color accent) {
+  final onAccent = onColor(accent);
+  final focusRing = _focusRing(accent);
+  final scheme = ColorScheme.dark(
+    primary: accent,
+    onPrimary: onAccent,
+    secondary: accent,
+    onSecondary: onAccent,
     surface: AppColors.surface,
     onSurface: AppColors.text,
     onSurfaceVariant: AppColors.textMuted,
@@ -88,13 +142,13 @@ ThemeData buildTheme() {
           if (states.contains(WidgetState.disabled)) {
             return AppColors.textMuted.withValues(alpha: 0.35);
           }
-          if (states.contains(WidgetState.selected)) return AppColors.accent;
+          if (states.contains(WidgetState.selected)) return accent;
           return states.contains(WidgetState.hovered)
               ? AppColors.text
               : AppColors.textMuted;
         }),
         overlayColor: const WidgetStatePropertyAll(Colors.transparent),
-        side: _focusRing,
+        side: focusRing,
       ),
     ),
     filledButtonTheme: FilledButtonThemeData(
@@ -105,13 +159,13 @@ ThemeData buildTheme() {
         padding: const WidgetStatePropertyAll(
           EdgeInsets.symmetric(horizontal: 22, vertical: 14),
         ),
-        side: _focusRing,
+        side: focusRing,
       ),
     ),
     textButtonTheme: TextButtonThemeData(
       style: ButtonStyle(
         foregroundColor: const WidgetStatePropertyAll(AppColors.text),
-        side: _focusRing,
+        side: focusRing,
       ),
     ),
     dividerTheme: const DividerThemeData(
@@ -130,7 +184,7 @@ ThemeData buildTheme() {
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(8),
-        borderSide: const BorderSide(color: AppColors.accent, width: 1.5),
+        borderSide: BorderSide(color: accent, width: 1.5),
       ),
     ),
     popupMenuTheme: PopupMenuThemeData(
@@ -188,8 +242,9 @@ ThemeData buildTheme() {
 }
 
 /// A visible focus for those who use the keyboard.
-final _focusRing = WidgetStateProperty.resolveWith<BorderSide?>(
-  (states) => states.contains(WidgetState.focused)
-      ? const BorderSide(color: AppColors.accent, width: 2)
-      : null,
-);
+WidgetStateProperty<BorderSide?> _focusRing(Color accent) =>
+    WidgetStateProperty.resolveWith(
+      (states) => states.contains(WidgetState.focused)
+          ? BorderSide(color: accent, width: 2)
+          : null,
+    );

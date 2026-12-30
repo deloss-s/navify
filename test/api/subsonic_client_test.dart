@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -201,6 +202,80 @@ void main() {
   test('a cover that is an error is not an image', () async {
     final api = client((_) => failed(70));
     await expectLater(api.coverArt('x', size: 1), fails(ApiErrorKind.notFound));
+  });
+
+  test(
+    'the picture a server sends while there is no cover is not one',
+    () async {
+      final api = client(
+        (_) => http.Response.bytes(
+          [1, 2, 3],
+          200,
+          headers: {'content-type': 'image/webp', 'cache-control': 'no-store'},
+        ),
+      );
+      await expectLater(
+        api.coverArt('x', size: 1),
+        fails(ApiErrorKind.notFound),
+      );
+    },
+  );
+
+  group("Navidrome's own API", () {
+    http.Response handle(http.Request request, {required String good}) {
+      if (request.url.path == '/auth/login') {
+        final logins = requests.where((r) => r.url.path == '/auth/login');
+        return http.Response('{"token":"t${logins.length}"}', 200);
+      }
+      return request.headers['x-nd-authorization'] == 'Bearer $good'
+          ? http.Response('{}', 200)
+          : http.Response('{}', 401);
+    }
+
+    test('signs in once and sends the cover', () async {
+      final api = client((request) => handle(request, good: 't1'));
+      await api.setPlaylistCover('p', Uint8List.fromList([1, 2, 3]));
+      await api.removePlaylistCover('p');
+      expect(requests.map((r) => '${r.method} ${r.url}'), [
+        'POST https://music.example.com/auth/login',
+        'POST https://music.example.com/api/playlist/p/image',
+        'DELETE https://music.example.com/api/playlist/p/image',
+      ]);
+      expect(jsonDecode(requests.first.body), {
+        'username': 'me',
+        'password': 'p&ss wörd',
+      });
+      expect(
+        requests[1].headers['content-type'],
+        startsWith('multipart/form-data'),
+      );
+    });
+
+    test('signs in again when the session has run out, but once', () async {
+      final api = client((request) => handle(request, good: 't2'));
+      await api.removePlaylistCover('p');
+      expect(requests, hasLength(4));
+
+      final never = client((request) => handle(request, good: 'none'));
+      // Not badCredentials, which would sign the user out of the app.
+      await expectLater(
+        never.removePlaylistCover('p'),
+        fails(ApiErrorKind.forbidden),
+      );
+      expect(requests, hasLength(4));
+    });
+
+    test('says when the server is too old', () async {
+      final api = client(
+        (request) => request.url.path == '/auth/login'
+            ? http.Response('{"token":"t"}', 200)
+            : http.Response('404', 404),
+      );
+      await expectLater(
+        api.removePlaylistCover('p'),
+        fails(ApiErrorKind.unsupported),
+      );
+    });
   });
 
   test('sends long playlists in parts, or not at all', () async {

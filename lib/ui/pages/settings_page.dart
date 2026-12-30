@@ -11,6 +11,7 @@ import '../../state/ui_state.dart';
 import '../format.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/cover_editor.dart';
 
 class SettingsView extends ConsumerStatefulWidget {
   const SettingsView({super.key});
@@ -61,6 +62,33 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
                   child: OutlinedButton(
                     onPressed: () => unawaited(signOut(context, ref)),
                     child: const Text('Sign out'),
+                  ),
+                ),
+              ]),
+              _Section('Appearance', [
+                _Line(
+                  'Accent color',
+                  child: Wrap(
+                    children: [
+                      for (final MapEntry(key: name, value: color)
+                          in accentPresets.entries)
+                        Swatch(
+                          tooltip: name,
+                          colors: [color],
+                          selected: settings.accent == color.toARGB32(),
+                          onSelected: () => change(
+                            (s) => s.copyWith(accent: color.toARGB32()),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                _Line(
+                  'Any other color',
+                  child: _HueSlider(
+                    color: Color(settings.accent),
+                    onChanged: (color) =>
+                        change((s) => s.copyWith(accent: color.toARGB32())),
                   ),
                 ),
               ]),
@@ -270,5 +298,50 @@ class _Choice<T> extends StatelessWidget {
     onChanged: (value) {
       if (value is T) onChanged(value);
     },
+  );
+}
+
+/// Picks a hue on a rainbow.
+class _HueSlider extends StatelessWidget {
+  const _HueSlider({required this.color, required this.onChanged});
+
+  final Color color;
+  final ValueChanged<Color> onChanged;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 272,
+    height: 34,
+    child: Stack(
+      alignment: Alignment.center,
+      children: [
+        Container(
+          height: 10,
+          margin: const EdgeInsets.symmetric(horizontal: 10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(5),
+            gradient: LinearGradient(
+              colors: [
+                for (var hue = 0; hue <= 360; hue += 20)
+                  accentOfHue(hue.toDouble()),
+              ],
+            ),
+          ),
+        ),
+        SliderTheme(
+          data: SliderTheme.of(context).copyWith(
+            activeTrackColor: Colors.transparent,
+            inactiveTrackColor: Colors.transparent,
+            thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 9),
+          ),
+          child: Slider(
+            max: 360,
+            value: HSLColor.fromColor(color).hue.clamp(0, 360),
+            semanticFormatterCallback: (hue) => 'Hue ${hue.round()}',
+            onChanged: (hue) => onChanged(accentOfHue(hue.clamp(0, 359.9))),
+          ),
+        ),
+      ],
+    ),
   );
 }

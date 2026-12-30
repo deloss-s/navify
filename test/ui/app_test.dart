@@ -1,8 +1,11 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:navify/data/settings.dart';
 import 'package:navify/player/play_queue.dart' as queue;
+import 'package:navify/state/ui_state.dart';
 import 'package:navify/ui/login_screen.dart';
 import 'package:navify/ui/player_bar.dart';
 import 'package:navify/ui/shell.dart';
@@ -166,8 +169,14 @@ void main() {
     expect(find.text('Smart · 3 songs'), findsOneWidget);
     await openPlaylist(tester, 'Clever');
     expect(find.text('Smart playlist'), findsWidgets);
-    // One for each song, none for the playlist.
-    expect(find.byTooltip('More'), findsNWidgets(3));
+    // The one of the playlist only offers another cover.
+    await tester.tap(find.byTooltip('More').first);
+    await settle(tester);
+    expect(find.text('Edit cover'), findsOneWidget);
+    expect(find.text('Rename'), findsNothing);
+    expect(find.text('Delete'), findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settle(tester);
     await tester.tap(inTable('Song 0'), buttons: kSecondaryButton);
     await settle(tester);
     expect(find.text('Add to playlist'), findsOneWidget);
@@ -238,6 +247,101 @@ void main() {
     await dropOn('Mine');
     final change = app.server.calls.firstWhere((c) => c.$1 == 'updatePlaylist');
     expect(change.$2['songIdToAdd'], ['s1']);
+    await stop(tester);
+  });
+
+  testWidgets('the menu opens on press, without an animation', (tester) async {
+    await start(tester);
+    await openPlaylist(tester, 'Mine');
+    final press = await tester.startGesture(
+      tester.getCenter(inTable('Song 1')),
+      kind: PointerDeviceKind.mouse,
+      buttons: kSecondaryButton,
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Play next').hitTestable(), findsOneWidget);
+    await press.up();
+    await settle(tester);
+    expect(find.text('Play next'), findsOneWidget);
+    await stop(tester);
+  });
+
+  testWidgets('playlists can be hidden and moved, and stay so', (tester) async {
+    await start(tester);
+    Finder row(String text) =>
+        find.descendant(of: find.byType(Sidebar), matching: find.text(text));
+    double top(String text) => tester.getTopLeft(row(text)).dy;
+    expect(top('Liked Songs'), lessThan(top('Clever')));
+    expect(top('Clever'), lessThan(top('Mine')));
+
+    await tester.tap(find.byTooltip('Arrange playlists'));
+    await settle(tester);
+    await tester.tap(find.byTooltip('Hide "Liked Songs"'));
+    await settle(tester);
+    final drag = await tester.startGesture(
+      tester.getCenter(row('Mine')),
+      kind: PointerDeviceKind.mouse,
+    );
+    for (var i = 0; i < 10; i++) {
+      await drag.moveBy(const Offset(0, -6));
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await drag.up();
+    await settle(tester);
+    await tester.tap(find.byTooltip('Done'));
+    await settle(tester);
+
+    expect(row('Liked Songs'), findsNothing);
+    expect(top('Mine'), lessThan(top('Clever')));
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(Shell)),
+    );
+    final json = container.read(settingsProvider).toJson();
+    final again = Settings.fromJson(json, defaultCacheMegabytes: 500);
+    expect(again.hiddenPlaylists, {'liked'});
+    expect(again.playlistOrder, ['liked', 'mine', 'smart']);
+    await stop(tester);
+  });
+
+  testWidgets('the accent can be changed', (tester) async {
+    await start(tester);
+    await shortcut(tester, LogicalKeyboardKey.comma);
+    Color accent() =>
+        Theme.of(tester.element(find.byType(Shell))).colorScheme.primary;
+    expect(accent(), const Color(0xFFFF8F6B));
+    await tester.tap(find.byTooltip('Sky'));
+    await settle(tester);
+    expect(accent(), const Color(0xFF7CC4FF));
+    await stop(tester);
+  });
+
+  testWidgets('a cover is made and sent to the server', (tester) async {
+    await start(tester);
+    await tester.tap(
+      find.descendant(of: find.byType(Sidebar), matching: find.text('Mine')),
+      buttons: kSecondaryButton,
+    );
+    await settle(tester);
+    await tester.tap(find.text('Edit cover'));
+    await settle(tester);
+    expect(find.widgetWithText(TextField, 'Mine'), findsOneWidget);
+    await tester.tap(find.text('Waves'));
+    await tester.tap(find.text('Surprise me'));
+    await tester.pump();
+    // Drawing the picture takes real time.
+    await tester.tap(find.text('Save'));
+    for (var i = 0; i < 40 && app.server.native.isEmpty; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump();
+    }
+    await settle(tester);
+    final request = app.server.native.single;
+    expect(request.url.path, '/api/playlist/mine/image');
+    expect(request.bodyBytes.length, greaterThan(5000));
+    expect(find.text('Edit cover'), findsNothing);
     await stop(tester);
   });
 

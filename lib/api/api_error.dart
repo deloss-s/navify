@@ -7,6 +7,9 @@ enum ApiErrorKind {
   notFound,
   server,
 
+  /// The server lacks a function that newer versions have.
+  unsupported,
+
   /// More songs than fit into one request.
   tooLong,
 
@@ -37,6 +40,8 @@ class ApiError implements Exception {
       'There is no Navidrome server at this address.',
     ApiErrorKind.forbidden => 'You do not have permission to do this.',
     ApiErrorKind.notFound => 'This is no longer on the server.',
+    ApiErrorKind.unsupported =>
+      'This version of Navidrome cannot do that. Update the server.',
     ApiErrorKind.tooLong =>
       'Playlists with more than 5,000 songs cannot be reordered.',
     ApiErrorKind.cancelled => 'Cancelled.',

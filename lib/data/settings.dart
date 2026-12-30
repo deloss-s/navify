@@ -23,6 +23,9 @@ class Settings {
     this.panelWidth = 320,
     this.panelOpen = true,
     this.libraryGrid = false,
+    this.accent = defaultAccent,
+    this.playlistOrder = const [],
+    this.hiddenPlaylists = const {},
   });
 
   factory Settings.fromJson(Json json, {required int defaultCacheMegabytes}) {
@@ -30,6 +33,8 @@ class Settings {
         values.asNameMap()[name] ?? values.first;
     double number(Object? value, double fallback, double min, double max) =>
         value is num ? value.toDouble().clamp(min, max) : fallback;
+    Iterable<String> strings(Object? value) =>
+        value is List ? value.whereType<String>() : const [];
     return Settings(
       quality: byName(Quality.values, json['quality']),
       replayGain: byName(ReplayGainMode.values, json['replayGain']),
@@ -50,9 +55,13 @@ class Settings {
       panelWidth: number(json['panelWidth'], 320, minPanelWidth, maxPanelWidth),
       panelOpen: json['panelOpen'] != false,
       libraryGrid: json['libraryGrid'] == true,
+      accent: json['accent'] is int ? json['accent'] as int : defaultAccent,
+      playlistOrder: [...strings(json['playlistOrder'])],
+      hiddenPlaylists: {...strings(json['hiddenPlaylists'])},
     );
   }
 
+  static const defaultAccent = 0xFFFF8F6B;
   static const minSidebarWidth = 220.0;
   static const maxSidebarWidth = 420.0;
   static const minPanelWidth = 260.0;
@@ -70,6 +79,14 @@ class Settings {
   final bool panelOpen;
   final bool libraryGrid;
 
+  /// The main color, as 0xAARRGGBB.
+  final int accent;
+
+  /// IDs of playlists in the order the user gave them. Navidrome has no place
+  /// for this, nor for the hidden ones.
+  final List<String> playlistOrder;
+  final Set<String> hiddenPlaylists;
+
   Json toJson() => {
     'quality': quality.name,
     'replayGain': replayGain.name,
@@ -80,6 +97,9 @@ class Settings {
     'panelWidth': panelWidth,
     'panelOpen': panelOpen,
     'libraryGrid': libraryGrid,
+    'accent': accent,
+    'playlistOrder': playlistOrder,
+    'hiddenPlaylists': [...hiddenPlaylists],
   };
 
   Settings copyWith({
@@ -92,6 +112,9 @@ class Settings {
     double? panelWidth,
     bool? panelOpen,
     bool? libraryGrid,
+    int? accent,
+    List<String>? playlistOrder,
+    Set<String>? hiddenPlaylists,
   }) => Settings(
     quality: quality ?? this.quality,
     replayGain: replayGain ?? this.replayGain,
@@ -102,5 +125,8 @@ class Settings {
     panelWidth: panelWidth ?? this.panelWidth,
     panelOpen: panelOpen ?? this.panelOpen,
     libraryGrid: libraryGrid ?? this.libraryGrid,
+    accent: accent ?? this.accent,
+    playlistOrder: playlistOrder ?? this.playlistOrder,
+    hiddenPlaylists: hiddenPlaylists ?? this.hiddenPlaylists,
   );
 }

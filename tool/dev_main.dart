@@ -1,7 +1,8 @@
-// The app, already signed in to the test server and printing timings:
+// The app, already signed in to the test server and printing timings. It is
+// built with its own ID, apart from the installed app:
 //
 //   TARGET=tool/dev_main.dart scripts/build_macos.sh
-//   NAVIFY_STARTED=<ms since epoch> build/macos_clt/Navify.app/Contents/MacOS/Navify
+//   NAVIFY_STARTED=<ms since epoch> build/macos_dev/Navify.app/Contents/MacOS/Navify
 //
 // With NAVIFY_SCROLL=1 it also scrolls through the longest playlist.
 import 'dart:async';
