@@ -46,42 +46,48 @@ class TopBar extends ConsumerWidget {
           Row(
             children: [
               SizedBox(width: platform.windowButtonsWidth),
-              IconButton(
-                tooltip: 'Back',
-                onPressed: history.canGoBack ? navigate.back : null,
-                icon: const Icon(Icons.chevron_left_rounded, size: 26),
-              ),
-              IconButton(
-                tooltip: 'Forward',
-                onPressed: history.canGoForward ? navigate.forward : null,
-                icon: const Icon(Icons.chevron_right_rounded, size: 26),
-              ),
+              // Phones have a gesture for it.
+              if (!context.isTouch) ...[
+                IconButton(
+                  tooltip: 'Back',
+                  onPressed: history.canGoBack ? navigate.back : null,
+                  icon: const Icon(Icons.chevron_left_rounded, size: 26),
+                ),
+                IconButton(
+                  tooltip: 'Forward',
+                  onPressed: history.canGoForward ? navigate.forward : null,
+                  icon: const Icon(Icons.chevron_right_rounded, size: 26),
+                ),
+              ] else
+                const SizedBox(width: 48),
               Expanded(
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     IconButton(
                       tooltip: 'Home',
-                      isSelected: history.page is HomePage,
+                      isSelected:
+                          history.page is HomePage ||
+                          history.page is LibraryPage,
                       onPressed: () => navigate.open(const HomePage()),
                       icon: const Icon(Icons.home_outlined, size: 24),
                       selectedIcon: const Icon(Icons.home_rounded, size: 24),
                     ),
                     const SizedBox(width: 8),
-                    const Flexible(child: _SearchField()),
+                    const Flexible(child: SearchField()),
                   ],
                 ),
               ),
               if (offline)
                 Tooltip(
-                  message: 'No connection to the server. Click to try again.',
+                  message: 'No connection to the server. Press to try again.',
                   child: TextButton.icon(
                     onPressed: ref.read(sessionProvider.notifier).refresh,
                     icon: const Icon(Icons.cloud_off_rounded, size: 18),
                     label: const Text('Offline'),
                   ),
                 ),
-              const _UserButton(),
+              const UserButton(),
               const SizedBox(width: 12),
             ],
           ),
@@ -91,14 +97,15 @@ class TopBar extends ConsumerWidget {
   }
 }
 
-class _SearchField extends ConsumerStatefulWidget {
-  const _SearchField();
+/// Opens the search page and searches as the user types.
+class SearchField extends ConsumerStatefulWidget {
+  const SearchField({super.key});
 
   @override
-  ConsumerState<_SearchField> createState() => _SearchFieldState();
+  ConsumerState<SearchField> createState() => _SearchFieldState();
 }
 
-class _SearchFieldState extends ConsumerState<_SearchField> {
+class _SearchFieldState extends ConsumerState<SearchField> {
   late final _text = TextEditingController(text: ref.read(searchQueryProvider));
   late final _focus = ref.read(searchFocusProvider);
 
@@ -130,7 +137,7 @@ class _SearchFieldState extends ConsumerState<_SearchField> {
   Widget build(BuildContext context) => ConstrainedBox(
     constraints: const BoxConstraints(maxWidth: 440),
     child: SizedBox(
-      height: 36,
+      height: context.isTouch ? 46 : 36,
       child: TextField(
         controller: _text,
         focusNode: _focus,
@@ -156,11 +163,11 @@ class _SearchFieldState extends ConsumerState<_SearchField> {
                   ),
           ),
           border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(23),
             borderSide: BorderSide.none,
           ),
           focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(23),
             borderSide: BorderSide(color: context.accent, width: 1.5),
           ),
         ),
@@ -169,8 +176,9 @@ class _SearchFieldState extends ConsumerState<_SearchField> {
   );
 }
 
-class _UserButton extends ConsumerWidget {
-  const _UserButton();
+/// The user's initial, with the settings behind it.
+class UserButton extends ConsumerWidget {
+  const UserButton({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

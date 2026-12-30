@@ -4,6 +4,12 @@
 //   TARGET=tool/dev_main.dart scripts/build_macos.sh
 //   NAVIFY_STARTED=<ms since epoch> build/macos_dev/Navify.app/Contents/MacOS/Navify
 //
+// On the emulator, where the test server is reached through a tunnel:
+//
+//   TARGET=tool/dev_main.dart scripts/build_android.sh
+//   adb reverse tcp:14533 tcp:14533
+//   adb install build/android_dev/Navify.apk
+//
 // With NAVIFY_SCROLL=1 it also scrolls through the longest playlist.
 import 'dart:async';
 import 'dart:io';
@@ -14,6 +20,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:navify/api/server_config.dart';
 import 'package:navify/data/credentials.dart';
 import 'package:navify/main.dart';
+import 'package:navify/platform/android_platform.dart';
 import 'package:navify/platform/macos_platform.dart';
 import 'package:navify/state/library.dart';
 import 'package:navify/state/ui_state.dart';
@@ -21,13 +28,17 @@ import 'package:navify/ui/app.dart';
 import 'package:navify/ui/pages/page_parts.dart';
 import 'package:navify/ui/widgets/track_table.dart';
 
-void _log(String text) => stdout.writeln('[dev] $text');
+// Android drops the standard output.
+// ignore: avoid_print
+void _log(String text) => print('[dev] $text');
 
 Future<void> main() async {
   final watch = Stopwatch()..start();
   WidgetsFlutterBinding.ensureInitialized();
   final environment = Platform.environment;
-  final platform = await MacosPlatform.create();
+  final platform = Platform.isAndroid
+      ? await AndroidPlatform.create()
+      : await MacosPlatform.create();
   final store = CredentialStore(platform.secrets);
   if (await store.load() == null) {
     // The defaults of scripts/test_server.sh.
@@ -38,7 +49,7 @@ Future<void> main() async {
         password: 'navify-test',
       ),
     );
-    _log('saved the test sign-in in the Keychain');
+    _log('saved the test sign-in in the password store');
   }
   final services = await startApp();
   await WidgetsBinding.instance.waitUntilFirstFrameRasterized;

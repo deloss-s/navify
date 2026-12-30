@@ -9,7 +9,7 @@ import '../../state/ui_state.dart';
 import '../theme.dart';
 import 'common.dart';
 
-/// Keeps an album or a playlist on this computer, shows how far that is, and
+/// Keeps an album or a playlist on this device, shows how far that is, and
 /// removes it again.
 class DownloadButton extends ConsumerWidget {
   const DownloadButton({
@@ -27,13 +27,14 @@ class DownloadButton extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final (kept, ready, failed) = ref.watch(
+    final (kept, ready, failed, _) = ref.watch(
       downloadsProvider.select((downloads) {
-        if (!isKept(downloads)) return (false, 0, 0);
+        if (!isKept(downloads)) return (false, 0, 0, false);
         return (
           true,
           songs.where((song) => downloads.isReady(song.id)).length,
           songs.where((song) => downloads.isFailed(song.id)).length,
+          downloads.paused,
         );
       }),
     );
@@ -43,12 +44,19 @@ class DownloadButton extends ConsumerWidget {
       return _button(
         tooltip: 'Download',
         icon: const Icon(Icons.download_for_offline_outlined),
-        onPressed: songs.isEmpty ? null : () => onKeep(downloads),
+        onPressed: songs.isEmpty
+            ? null
+            : () {
+                onKeep(downloads);
+                if (downloads.paused) showMessage(downloadMessage(downloads));
+              },
       );
     }
     if (ready + failed < total) {
       return _button(
-        tooltip: 'Downloading $ready of $total. Click to stop',
+        tooltip: downloads.paused
+            ? 'Waiting for Wi-Fi, $ready of $total. Press to stop'
+            : 'Downloading $ready of $total. Press to stop',
         icon: SizedBox.square(
           dimension: 22,
           child: CircularProgressIndicator(
@@ -69,7 +77,7 @@ class DownloadButton extends ConsumerWidget {
       );
     }
     return _button(
-      tooltip: 'Downloaded. Click to remove',
+      tooltip: 'Downloaded. Press to remove',
       icon: Icon(Icons.download_for_offline_rounded, color: context.accent),
       onPressed: () => unawaited(_remove(context, downloads)),
     );
@@ -94,11 +102,15 @@ class DownloadButton extends ConsumerWidget {
   }
 }
 
+/// What happens after songs were chosen for download.
+String downloadMessage(Downloads downloads) =>
+    downloads.paused ? 'The download will start on Wi-Fi' : 'Downloading';
+
 Future<bool> confirmRemoval(BuildContext context) => confirm(
   context,
   title: 'Remove download?',
   text:
-      'The songs will be deleted from this computer, except those that other '
+      'The songs will be deleted from this ${context.device}, except those that other '
       'downloads need. Nothing changes on the server.',
   action: 'Remove',
 );

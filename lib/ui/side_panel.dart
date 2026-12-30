@@ -86,7 +86,7 @@ class QueueView extends ConsumerWidget {
       void Function(int from, int to) onMove,
     ) => SliverReorderableList(
       itemCount: items.length,
-      itemExtent: 54,
+      itemExtent: context.isTouch ? 60 : 54,
       onReorderItem: onMove,
       proxyDecorator: (child, _, _) => Material(
         color: AppColors.raised,
@@ -104,7 +104,10 @@ class QueueView extends ConsumerWidget {
       slivers: [
         title('Now playing'),
         SliverToBoxAdapter(
-          child: SizedBox(height: 54, child: _QueueRow(item: current)),
+          child: SizedBox(
+            height: context.isTouch ? 60 : 54,
+            child: _QueueRow(item: current),
+          ),
         ),
         if (manual.isNotEmpty) ...[
           title('Next in queue'),
@@ -140,6 +143,10 @@ class _QueueRowState extends ConsumerState<_QueueRow> {
     final song = widget.item.song;
     final index = widget.index;
     final player = ref.read(playerProvider);
+    final touch = context.isTouch;
+    void play() => unawaited(
+      index == null ? player.togglePlay() : player.jumpTo(widget.item.uid),
+    );
     final row = FocusableActionDetector(
       onShowHoverHighlight: (value) => setState(() => _active = value),
       onShowFocusHighlight: (value) => setState(() => _active = value),
@@ -155,11 +162,8 @@ class _QueueRowState extends ConsumerState<_QueueRow> {
             unawaited(showSongMenu(context, ref, position, [song])),
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onDoubleTap: () => unawaited(
-            index == null
-                ? player.togglePlay()
-                : player.jumpTo(widget.item.uid),
-          ),
+          onTap: touch ? play : null,
+          onDoubleTap: touch ? null : play,
           child: Container(
             margin: const EdgeInsets.symmetric(horizontal: 8),
             padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -198,19 +202,20 @@ class _QueueRowState extends ConsumerState<_QueueRow> {
                     ],
                   ),
                 ),
-                if (index != null && _active)
+                if (index != null && (_active || touch))
                   IconButton(
                     tooltip: 'Remove from queue',
                     onPressed: () => player.removeFromQueue(widget.item.uid),
                     icon: const Icon(Icons.close_rounded, size: 18),
                   ),
+                if (index != null && touch) DragHandle(index),
               ],
             ),
           ),
         ),
       ),
     );
-    return index == null
+    return index == null || touch
         ? row
         : ReorderableDragStartListener(index: index, child: row);
   }

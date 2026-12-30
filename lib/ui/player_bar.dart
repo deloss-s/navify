@@ -4,7 +4,6 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart' hide RepeatMode;
 
-import '../api/models.dart';
 import '../player/play_queue.dart';
 import '../state/ui_state.dart';
 import 'format.dart';
@@ -76,92 +75,103 @@ class _NowPlaying extends ConsumerWidget {
   }
 }
 
-class _Controls extends ConsumerWidget {
+class _Controls extends StatelessWidget {
   const _Controls();
+
+  @override
+  Widget build(BuildContext context) => const Column(
+    mainAxisAlignment: MainAxisAlignment.center,
+    children: [PlayerControls(), SizedBox(height: 2), SeekBar()],
+  );
+}
+
+/// Shuffle, previous, play, next and repeat.
+class PlayerControls extends ConsumerWidget {
+  const PlayerControls({super.key, this.large = false});
+
+  final bool large;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final player = ref.watch(playerProvider);
     final enabled = player.current != null;
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
+    final skip = ButtonStyle(
+      iconSize: WidgetStatePropertyAll(large ? 38 : 28),
+      foregroundColor: large
+          ? const WidgetStatePropertyAll(AppColors.text)
+          : null,
+    );
+    return Row(
+      mainAxisAlignment: large
+          ? MainAxisAlignment.spaceBetween
+          : MainAxisAlignment.center,
+      spacing: large ? 0 : 6,
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          spacing: 6,
-          children: [
-            IconButton(
-              tooltip: player.shuffle ? 'Turn shuffle off' : 'Shuffle',
-              isSelected: player.shuffle,
-              onPressed: player.toggleShuffle,
-              icon: const Icon(Icons.shuffle_rounded),
-            ),
-            IconButton(
-              tooltip: 'Previous',
-              iconSize: 28,
-              style: const ButtonStyle(iconSize: WidgetStatePropertyAll(28)),
-              onPressed: enabled ? () => unawaited(player.previous()) : null,
-              icon: const Icon(Icons.skip_previous_rounded),
-            ),
-            PlayCircle(
-              size: 38,
-              color: AppColors.text,
-              playing: player.isPlaying,
-              onPressed: enabled ? () => unawaited(player.togglePlay()) : null,
-            ),
-            IconButton(
-              tooltip: 'Next',
-              style: const ButtonStyle(iconSize: WidgetStatePropertyAll(28)),
-              onPressed: enabled ? () => unawaited(player.next()) : null,
-              icon: const Icon(Icons.skip_next_rounded),
-            ),
-            IconButton(
-              tooltip: switch (player.repeat) {
-                RepeatMode.off => 'Repeat all',
-                RepeatMode.all => 'Repeat one',
-                RepeatMode.one => 'Turn repeat off',
-              },
-              isSelected: player.repeat != RepeatMode.off,
-              onPressed: player.cycleRepeat,
-              icon: Icon(
-                player.repeat == RepeatMode.one
-                    ? Icons.repeat_one_rounded
-                    : Icons.repeat_rounded,
-              ),
-            ),
-          ],
+        IconButton(
+          tooltip: player.shuffle ? 'Turn shuffle off' : 'Shuffle',
+          isSelected: player.shuffle,
+          onPressed: player.toggleShuffle,
+          icon: const Icon(Icons.shuffle_rounded),
         ),
-        const SizedBox(height: 2),
-        _SeekBar(song: player.current, waiting: player.isWaiting),
+        IconButton(
+          tooltip: 'Previous',
+          style: skip,
+          onPressed: enabled ? () => unawaited(player.previous()) : null,
+          icon: const Icon(Icons.skip_previous_rounded),
+        ),
+        PlayCircle(
+          size: large ? 64 : 38,
+          color: AppColors.text,
+          playing: player.isPlaying,
+          onPressed: enabled ? () => unawaited(player.togglePlay()) : null,
+        ),
+        IconButton(
+          tooltip: 'Next',
+          style: skip,
+          onPressed: enabled ? () => unawaited(player.next()) : null,
+          icon: const Icon(Icons.skip_next_rounded),
+        ),
+        IconButton(
+          tooltip: switch (player.repeat) {
+            RepeatMode.off => 'Repeat all',
+            RepeatMode.all => 'Repeat one',
+            RepeatMode.one => 'Turn repeat off',
+          },
+          isSelected: player.repeat != RepeatMode.off,
+          onPressed: player.cycleRepeat,
+          icon: Icon(
+            player.repeat == RepeatMode.one
+                ? Icons.repeat_one_rounded
+                : Icons.repeat_rounded,
+          ),
+        ),
       ],
     );
   }
 }
 
-class _SeekBar extends ConsumerStatefulWidget {
-  const _SeekBar({required this.song, required this.waiting});
-
-  final Song? song;
-  final bool waiting;
+/// How far the song is. Dragging the thumb goes elsewhere in it.
+class SeekBar extends ConsumerStatefulWidget {
+  const SeekBar({super.key});
 
   @override
-  ConsumerState<_SeekBar> createState() => _SeekBarState();
+  ConsumerState<SeekBar> createState() => _SeekBarState();
 }
 
-class _SeekBarState extends ConsumerState<_SeekBar> {
+class _SeekBarState extends ConsumerState<SeekBar> {
   /// Where the thumb is while the user drags it, in seconds.
   double? _dragged;
 
   @override
-  void didUpdateWidget(_SeekBar old) {
-    super.didUpdateWidget(old);
-    if (old.song?.id != widget.song?.id) _dragged = null;
-  }
-
-  @override
   Widget build(BuildContext context) {
+    ref.listen(playerProvider.select((player) => player.current?.id), (_, _) {
+      _dragged = null;
+    });
     final player = ref.read(playerProvider);
-    final length = widget.song?.duration ?? Duration.zero;
+    final (song, waiting) = ref.watch(
+      playerProvider.select((player) => (player.current, player.isWaiting)),
+    );
+    final length = song?.duration ?? Duration.zero;
     final max = length.inMilliseconds / 1000;
     final style = Theme.of(context).textTheme.bodySmall!.copyWith(
       fontSize: 11.5,
@@ -180,7 +190,7 @@ class _SeekBarState extends ConsumerState<_SeekBar> {
               SizedBox(
                 width: 46,
                 child: Text(
-                  widget.song == null
+                  song == null
                       ? ''
                       : formatTime(Duration(seconds: seconds.floor())),
                   textAlign: TextAlign.right,
@@ -188,7 +198,7 @@ class _SeekBarState extends ConsumerState<_SeekBar> {
                 ),
               ),
               Expanded(
-                child: widget.waiting
+                child: waiting
                     ? const Padding(
                         padding: EdgeInsets.symmetric(horizontal: 12),
                         child: LinearProgressIndicator(
@@ -198,7 +208,7 @@ class _SeekBarState extends ConsumerState<_SeekBar> {
                         ),
                       )
                     : SizedBox(
-                        height: 24,
+                        height: context.isTouch ? 40 : 24,
                         child: Slider(
                           value: seconds,
                           max: max > 0 ? max : 1,
@@ -219,7 +229,7 @@ class _SeekBarState extends ConsumerState<_SeekBar> {
               SizedBox(
                 width: 46,
                 child: Text(
-                  widget.song == null ? '' : formatTime(length),
+                  song == null ? '' : formatTime(length),
                   style: style,
                 ),
               ),

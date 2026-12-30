@@ -29,7 +29,7 @@ class SongDrag {
 /// A table of songs, as a sliver that only builds the rows on screen.
 ///
 /// A click selects, Shift and Cmd/Ctrl select more, a double click plays the
-/// whole list from there.
+/// whole list from there. With fingers a tap plays and holding opens the menu.
 class TrackTable extends ConsumerStatefulWidget {
   const TrackTable({
     super.key,
@@ -59,7 +59,6 @@ class TrackTable extends ConsumerStatefulWidget {
 }
 
 class _TrackTableState extends ConsumerState<TrackTable> {
-  static const _rowHeight = 54.0;
   static const _discHeight = 44.0;
   static const _doubleClick = Duration(milliseconds: 400);
 
@@ -138,7 +137,9 @@ class _TrackTableState extends ConsumerState<TrackTable> {
 
   void _menu(int index, Offset position) {
     final targets = _targets(index);
-    if (!_selected.contains(index)) setState(() => _selected = {index});
+    if (!context.isTouch && !_selected.contains(index)) {
+      setState(() => _selected = {index});
+    }
     final onRemove = widget.onRemove;
     unawaited(
       showSongMenu(
@@ -155,13 +156,14 @@ class _TrackTableState extends ConsumerState<TrackTable> {
   Widget build(BuildContext context) => SliverLayoutBuilder(
     builder: (context, constraints) {
       final wide = constraints.crossAxisExtent > 640;
+      final rowHeight = context.isTouch ? 60.0 : 54.0;
       return SliverVariedExtentList.builder(
         itemCount: _rows.length,
         itemExtentBuilder: (index, _) => index >= _rows.length
             ? null
             : _rows[index] < 0
             ? _discHeight
-            : _rowHeight,
+            : rowHeight,
         itemBuilder: (context, row) {
           final index = _rows[row];
           if (index < 0) return _DiscHeader(-index);
@@ -180,10 +182,12 @@ class _TrackTableState extends ConsumerState<TrackTable> {
       showCover: !widget.album,
       selected: _selected.contains(index),
       dropAbove: _dropTarget == index,
-      onTap: () => _tap(index),
+      onTap: () => context.isTouch ? _play(index) : _tap(index),
       onPlay: () => _play(index),
       onMenu: (position) => _menu(index, position),
     );
+    // A drag of a finger scrolls.
+    if (context.isTouch) return row;
     final targets = _targets(index);
     final drag = SongDrag(_songsAt(targets), this, targets);
     final draggable = Draggable<SongDrag>(
@@ -334,6 +338,7 @@ class _TrackRowState extends ConsumerState<TrackRow> {
         downloaded || !ref.watch(sessionProvider.select((s) => s.offline));
     final small = Theme.of(context).textTheme.bodySmall!;
     final active = _hovered || _focused;
+    final touch = context.isTouch;
     return FocusableActionDetector(
       onShowHoverHighlight: (value) => setState(() => _hovered = value),
       onFocusChange: (value) => setState(() => _focused = value),
@@ -368,44 +373,47 @@ class _TrackRowState extends ConsumerState<TrackRow> {
               ),
               child: Row(
                 children: [
-                  SizedBox(
-                    width: 52,
-                    child: Center(
-                      child: _hovered
-                          ? IconButton(
-                              tooltip: playing
-                                  ? 'Pause'
-                                  : 'Play "${song.title}"',
-                              onPressed: current
-                                  ? ref.read(playerProvider).togglePlay
-                                  : widget.onPlay,
-                              icon: Icon(
-                                playing
-                                    ? Icons.pause_rounded
-                                    : Icons.play_arrow_rounded,
-                                color: AppColors.text,
+                  if (touch && widget.showCover)
+                    const SizedBox(width: 6)
+                  else
+                    SizedBox(
+                      width: touch ? 40 : 52,
+                      child: Center(
+                        child: _hovered && !touch
+                            ? IconButton(
+                                tooltip: playing
+                                    ? 'Pause'
+                                    : 'Play "${song.title}"',
+                                onPressed: current
+                                    ? ref.read(playerProvider).togglePlay
+                                    : widget.onPlay,
+                                icon: Icon(
+                                  playing
+                                      ? Icons.pause_rounded
+                                      : Icons.play_arrow_rounded,
+                                  color: AppColors.text,
+                                ),
+                              )
+                            : playing
+                            ? Icon(
+                                Icons.graphic_eq_rounded,
+                                size: 18,
+                                color: context.accent,
+                                semanticLabel: 'Playing',
+                              )
+                            : Text(
+                                '${widget.number}',
+                                style: small.copyWith(
+                                  color: current ? context.accent : null,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
                               ),
-                            )
-                          : playing
-                          ? Icon(
-                              Icons.graphic_eq_rounded,
-                              size: 18,
-                              color: context.accent,
-                              semanticLabel: 'Playing',
-                            )
-                          : Text(
-                              '${widget.number}',
-                              style: small.copyWith(
-                                color: current ? context.accent : null,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
-                            ),
+                      ),
                     ),
-                  ),
                   if (widget.showCover) ...[
-                    Cover(song.coverArt, size: 40),
+                    Cover(song.coverArt, size: touch ? 44 : 40),
                     const SizedBox(width: 12),
                   ],
                   Expanded(
@@ -437,7 +445,8 @@ class _TrackRowState extends ConsumerState<TrackRow> {
                               child: LinkText(
                                 song.artist,
                                 style: small,
-                                onTap: song.artistId == null
+                                // Too easy to hit by mistake.
+                                onTap: touch || song.artistId == null
                                     ? null
                                     : () => history.open(
                                         ArtistPage(song.artistId!),
@@ -458,7 +467,7 @@ class _TrackRowState extends ConsumerState<TrackRow> {
                         child: LinkText(
                           song.album,
                           style: small,
-                          onTap: song.albumId == null
+                          onTap: touch || song.albumId == null
                               ? null
                               : () => history.open(AlbumPage(song.albumId!)),
                         ),
@@ -466,19 +475,21 @@ class _TrackRowState extends ConsumerState<TrackRow> {
                     ),
                   ],
                   const SizedBox(width: 8),
-                  LikeButton(song.id, liked: song.starred, quiet: !active),
-                  SizedBox(
-                    width: 52,
-                    child: Text(
-                      formatTime(song.duration),
-                      textAlign: TextAlign.right,
-                      style: small.copyWith(
-                        fontFeatures: const [FontFeature.tabularFigures()],
+                  if (!touch || widget.showAlbum)
+                    LikeButton(song.id, liked: song.starred, quiet: !active),
+                  if (!touch || widget.showAlbum)
+                    SizedBox(
+                      width: 52,
+                      child: Text(
+                        formatTime(song.duration),
+                        textAlign: TextAlign.right,
+                        style: small.copyWith(
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
                       ),
                     ),
-                  ),
                   Opacity(
-                    opacity: active ? 1 : 0,
+                    opacity: active || touch ? 1 : 0,
                     child: Builder(
                       builder: (context) => IconButton(
                         tooltip: 'More',
@@ -492,7 +503,7 @@ class _TrackRowState extends ConsumerState<TrackRow> {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 6),
+                  SizedBox(width: touch ? 0 : 6),
                 ],
               ),
             ),

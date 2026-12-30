@@ -17,7 +17,19 @@ import 'package:navify/ui/app.dart';
 import 'fakes.dart';
 
 class FakePlatform implements PlatformServices, SecretStore {
-  FakePlatform(this.root);
+  FakePlatform(this.root, {this.isTouch = false});
+
+  @override
+  final bool isTouch;
+  @override
+  final ValueNotifier<bool> mobileData = ValueNotifier(false);
+  final networks = StreamController<void>.broadcast();
+  final work = <(bool, String?)>[];
+  @override
+  Stream<void> get networkChanges => networks.stream;
+  @override
+  void updateWork({required bool playing, String? downloading}) =>
+      work.add((playing, downloading));
 
   final Directory root;
   final values = <String, String>{};
@@ -207,9 +219,9 @@ class FakeServer {
 
 /// Everything around the app, without a server, a system or sound.
 class FakeApp {
-  FakeApp({bool signedIn = true})
+  FakeApp({bool signedIn = true, bool touch = false})
     : root = Directory.systemTemp.createTempSync('navify') {
-    platform = FakePlatform(root);
+    platform = FakePlatform(root, isTouch: touch);
     engine = FakeEngine();
     services = AppServices.create(platform, engine);
     widget = ProviderScope(

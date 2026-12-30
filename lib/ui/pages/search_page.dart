@@ -8,6 +8,7 @@ import '../../state/library.dart';
 import '../../state/session.dart';
 import '../../state/ui_state.dart';
 import '../theme.dart';
+import '../top_bar.dart';
 import '../widgets/common.dart';
 import '../widgets/cover.dart';
 import '../widgets/media_card.dart';
@@ -29,7 +30,20 @@ class _SearchViewState extends ConsumerState<SearchView> {
   (String, SearchResults)? _shown;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => !context.isCompact
+      ? _found(context)
+      : Column(
+          children: [
+            // There is no top bar for it.
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 10, 16, 6),
+              child: Center(child: SearchField()),
+            ),
+            Expanded(child: _found(context)),
+          ],
+        );
+
+  Widget _found(BuildContext context) {
     final query = ref.watch(searchQueryProvider).trim();
     if (query.length < 2) {
       _shown = null;
@@ -69,6 +83,7 @@ class _SearchViewState extends ConsumerState<SearchView> {
     }
     final top = topResult(results, query);
     return CustomScrollView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       key: PageStorageKey(widget.storageKey),
       slivers: [
         if (top != null) ...[
@@ -173,7 +188,7 @@ class _TopResult extends ConsumerWidget {
     };
     final theme = Theme.of(context).textTheme;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 24),
+      padding: EdgeInsets.symmetric(horizontal: context.gutter),
       child: Align(
         alignment: Alignment.centerLeft,
         child: ConstrainedBox(
@@ -266,11 +281,17 @@ class _Genres extends ConsumerWidget {
             detail: 'Type at least two letters.',
           )
         : CustomScrollView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             key: PageStorageKey(storageKey),
             slivers: [
               const SliverToBoxAdapter(child: SectionTitle('Browse genres')),
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(24, 0, 24, 32),
+                padding: EdgeInsets.fromLTRB(
+                  context.gutter,
+                  0,
+                  context.gutter,
+                  32,
+                ),
                 sliver: SliverGrid.builder(
                   gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
                     maxCrossAxisExtent: 220,

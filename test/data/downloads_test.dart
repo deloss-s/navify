@@ -164,6 +164,27 @@ void main() {
     expect(downloads.song('s1')!.readAsStringSync(), 'sound of s1');
   });
 
+  test('waits for a better network, and starts what it left again', () async {
+    source.gate = Completer();
+    downloads.keepPlaylist(playlist('a', [song(1), song(2), song(3)]));
+    await settle();
+    expect(downloads.isRunning, isTrue);
+    downloads.paused = true;
+    await settle();
+    expect(downloads.isRunning, isFalse);
+    expect(files(), ['index.json']);
+
+    source.loads.clear();
+    downloads.keepSongs([song(4)]);
+    await settle();
+    expect(source.loads, isEmpty);
+
+    downloads.paused = false;
+    source.gate!.complete();
+    await settle();
+    expect(downloads.readyCount, 4);
+  });
+
   test('waits when the server is gone and skips what it refuses', () async {
     source.errors['s1'] = const ApiError(ApiErrorKind.server);
     downloads.keepPlaylist(playlist('a', [song(1), song(2)]));

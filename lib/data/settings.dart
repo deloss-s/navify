@@ -15,6 +15,8 @@ enum ReplayGainMode {
 class Settings {
   const Settings({
     this.quality = Quality.original,
+    this.mobileQuality = Quality.original,
+    this.downloadOnMobile = false,
     this.replayGain = ReplayGainMode.off,
     required this.coverCacheMegabytes,
     this.volume = 1,
@@ -29,7 +31,11 @@ class Settings {
     this.hiddenPlaylists = const {},
   });
 
-  factory Settings.fromJson(Json json, {required int defaultCacheMegabytes}) {
+  factory Settings.fromJson(
+    Json json, {
+    required int defaultCacheMegabytes,
+    bool defaultPanelOpen = true,
+  }) {
     T byName<T extends Enum>(List<T> values, Object? name) =>
         values.asNameMap()[name] ?? values.first;
     double number(Object? value, double fallback, double min, double max) =>
@@ -38,6 +44,8 @@ class Settings {
         value is List ? value.whereType<String>() : const [];
     return Settings(
       quality: byName(Quality.values, json['quality']),
+      mobileQuality: byName(Quality.values, json['mobileQuality']),
+      downloadOnMobile: json['downloadOnMobile'] == true,
       replayGain: byName(ReplayGainMode.values, json['replayGain']),
       coverCacheMegabytes: number(
         json['coverCacheMegabytes'],
@@ -54,7 +62,9 @@ class Settings {
       ),
       sidebarCollapsed: json['sidebarCollapsed'] == true,
       panelWidth: number(json['panelWidth'], 320, minPanelWidth, maxPanelWidth),
-      panelOpen: json['panelOpen'] != false,
+      panelOpen: json['panelOpen'] is bool
+          ? json['panelOpen'] as bool
+          : defaultPanelOpen,
       libraryGrid: json['libraryGrid'] == true,
       downloadQuality: byName(Quality.values, json['downloadQuality']),
       accent: json['accent'] is int ? json['accent'] as int : defaultAccent,
@@ -70,6 +80,10 @@ class Settings {
   static const maxPanelWidth = 480.0;
 
   final Quality quality;
+
+  /// In place of [quality] over mobile data.
+  final Quality mobileQuality;
+  final bool downloadOnMobile;
   final ReplayGainMode replayGain;
   final int coverCacheMegabytes;
 
@@ -92,8 +106,13 @@ class Settings {
   final List<String> playlistOrder;
   final Set<String> hiddenPlaylists;
 
+  Quality qualityFor({required bool mobileData}) =>
+      mobileData ? mobileQuality : quality;
+
   Json toJson() => {
     'quality': quality.name,
+    'mobileQuality': mobileQuality.name,
+    'downloadOnMobile': downloadOnMobile,
     'replayGain': replayGain.name,
     'coverCacheMegabytes': coverCacheMegabytes,
     'volume': volume,
@@ -110,6 +129,8 @@ class Settings {
 
   Settings copyWith({
     Quality? quality,
+    Quality? mobileQuality,
+    bool? downloadOnMobile,
     ReplayGainMode? replayGain,
     int? coverCacheMegabytes,
     double? volume,
@@ -124,6 +145,8 @@ class Settings {
     Set<String>? hiddenPlaylists,
   }) => Settings(
     quality: quality ?? this.quality,
+    mobileQuality: mobileQuality ?? this.mobileQuality,
+    downloadOnMobile: downloadOnMobile ?? this.downloadOnMobile,
     replayGain: replayGain ?? this.replayGain,
     coverCacheMegabytes: coverCacheMegabytes ?? this.coverCacheMegabytes,
     volume: volume ?? this.volume,

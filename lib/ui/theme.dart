@@ -69,9 +69,37 @@ double contrast(Color a, Color b) {
 extension AccentOf on BuildContext {
   Color get accent => Theme.of(this).colorScheme.primary;
   Color get onAccent => Theme.of(this).colorScheme.onPrimary;
+
+  /// Whether the app is used with fingers.
+  bool get isTouch => Theme.of(this).extension<_Device>()?.touch ?? false;
+
+  /// Whether there is room for one page only, as on the outer screen of a
+  /// foldable phone or in a split screen.
+  bool get isCompact {
+    final size = MediaQuery.sizeOf(this);
+    return size.width < 600 || size.height < 480;
+  }
+
+  /// The space at the sides of a page.
+  double get gutter => isCompact ? 16 : 24;
+
+  /// What to call the thing the app runs on.
+  String get device => isTouch ? 'phone' : 'computer';
 }
 
-ThemeData buildTheme(Color accent) {
+class _Device extends ThemeExtension<_Device> {
+  const _Device({required this.touch});
+
+  final bool touch;
+
+  @override
+  _Device copyWith() => this;
+
+  @override
+  _Device lerp(_Device? other, double t) => this;
+}
+
+ThemeData buildTheme(Color accent, {bool touch = false}) {
   final onAccent = onColor(accent);
   final focusRing = _focusRing(accent);
   final scheme = ColorScheme.dark(
@@ -92,7 +120,9 @@ ThemeData buildTheme(Color accent) {
     fontFamily: 'Inter',
     scaffoldBackgroundColor: AppColors.background,
     splashFactory: NoSplash.splashFactory,
-    visualDensity: VisualDensity.compact,
+    visualDensity: touch ? VisualDensity.standard : VisualDensity.compact,
+    materialTapTargetSize: touch ? MaterialTapTargetSize.padded : null,
+    extensions: [_Device(touch: touch)],
   );
   RoundedRectangleBorder rounded(double radius) =>
       RoundedRectangleBorder(borderRadius: BorderRadius.circular(radius));
@@ -138,7 +168,7 @@ ThemeData buildTheme(Color accent) {
     iconTheme: const IconThemeData(color: AppColors.textMuted, size: 20),
     iconButtonTheme: IconButtonThemeData(
       style: ButtonStyle(
-        iconSize: const WidgetStatePropertyAll(20),
+        iconSize: WidgetStatePropertyAll(touch ? 24 : 20),
         foregroundColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.disabled)) {
             return AppColors.textMuted.withValues(alpha: 0.35);
@@ -205,8 +235,17 @@ ThemeData buildTheme(Color accent) {
         color: AppColors.text,
       ),
       behavior: SnackBarBehavior.floating,
-      width: 420,
+      // Fits any phone too.
+      width: touch ? 340 : 420,
       shape: rounded(10),
+    ),
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: AppColors.surface,
+      surfaceTintColor: Colors.transparent,
+      dragHandleColor: AppColors.textMuted.withValues(alpha: 0.5),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
     ),
     tooltipTheme: TooltipThemeData(
       waitDuration: const Duration(milliseconds: 500),

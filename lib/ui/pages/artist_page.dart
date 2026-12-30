@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../state/library.dart';
 import '../../state/ui_state.dart';
 import '../format.dart';
+import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/cover.dart';
 import '../widgets/media_card.dart';
@@ -113,7 +114,7 @@ class ArtistView extends ConsumerWidget {
             const SliverToBoxAdapter(child: SectionTitle('About')),
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24),
+                padding: EdgeInsets.symmetric(horizontal: context.gutter),
                 child: Align(
                   alignment: Alignment.centerLeft,
                   child: ConstrainedBox(

@@ -17,14 +17,32 @@ class SettingsNotifier extends Notifier<Settings> {
   Timer? _saving;
 
   @override
-  Settings build() => ref.read(servicesProvider).settings;
+  Settings build() {
+    final services = ref.read(servicesProvider);
+    final mobileData = services.platform.mobileData;
+    mobileData.addListener(_onNetwork);
+    ref.onDispose(() => mobileData.removeListener(_onNetwork));
+    return services.settings;
+  }
+
+  /// Mobile data has a quality of its own, and may be off for downloads.
+  void _onNetwork() {
+    final services = ref.read(servicesProvider);
+    final mobileData = services.platform.mobileData.value;
+    unawaited(
+      services.player.setQuality(state.qualityFor(mobileData: mobileData)),
+    );
+    services.downloads.paused = mobileData && !state.downloadOnMobile;
+  }
 
   void change(Settings Function(Settings settings) change) {
     final before = state;
     state = change(state);
     final services = ref.read(servicesProvider);
-    if (state.quality != before.quality) {
-      unawaited(services.player.setQuality(state.quality));
+    if (state.quality != before.quality ||
+        state.mobileQuality != before.mobileQuality ||
+        state.downloadOnMobile != before.downloadOnMobile) {
+      _onNetwork();
     }
     if (state.replayGain != before.replayGain) {
       unawaited(services.player.setReplayGain(state.replayGain));
@@ -68,6 +86,11 @@ class HomePage extends AppPage {
 
 class SearchPage extends AppPage {
   const SearchPage();
+}
+
+/// The library as a page. In a wide window it is always there on the side.
+class LibraryPage extends AppPage {
+  const LibraryPage();
 }
 
 class SettingsPage extends AppPage {
@@ -141,6 +164,14 @@ class HistoryNotifier extends Notifier<History> {
         : entries;
     state = History(kept, kept.length - 1);
   }
+
+  /// Goes to a tab of the narrow layout. From there the way back leads home
+  /// and then out of the app. Tabs keep their scroll positions.
+  void openTab(AppPage page) => state = switch (page) {
+    HomePage() => const History([(0, HomePage())], 0),
+    SearchPage() => const History([(0, HomePage()), (-1, SearchPage())], 1),
+    _ => History([(0, const HomePage()), (-2, page)], 1),
+  };
 
   void back() {
     if (state.canGoBack) state = History(state.entries, state.index - 1);

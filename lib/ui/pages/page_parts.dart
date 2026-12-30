@@ -84,78 +84,90 @@ class PageHeader extends StatelessWidget {
     builder: (context, constraints) {
       final theme = Theme.of(context).textTheme;
       final wide = constraints.maxWidth > 700;
+      final narrow = constraints.maxWidth < 440;
+      final cover = DecoratedBox(
+        decoration: const BoxDecoration(
+          boxShadow: [BoxShadow(blurRadius: 30, color: Color(0x66000000))],
+        ),
+        child: SizedBox.square(
+          dimension: wide
+              ? 208
+              : narrow
+              ? constraints.maxWidth * 0.42
+              : 140,
+          child: art,
+        ),
+      );
+      final text = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            kind,
+            style: theme.bodyMedium!.copyWith(fontWeight: FontWeight.w600),
+          ),
+          SizedBox(height: narrow ? 4 : 8),
+          Semantics(
+            header: true,
+            child: Text(
+              title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: theme.displaySmall!.copyWith(
+                fontSize: wide && title.length < 28
+                    ? 48
+                    : narrow
+                    ? 26
+                    : 30,
+              ),
+            ),
+          ),
+          if (note.isNotEmpty) ...[
+            SizedBox(height: narrow ? 6 : 10),
+            Text(
+              note,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: theme.bodyMedium,
+            ),
+          ],
+          SizedBox(height: narrow ? 8 : 12),
+          DefaultTextStyle(
+            style: theme.bodyMedium!,
+            child: Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                for (final (i, fact) in facts.indexed) ...[
+                  if (i > 0) const Text('  ·  '),
+                  fact,
+                ],
+              ],
+            ),
+          ),
+        ],
+      );
       return Padding(
-        padding: const EdgeInsets.fromLTRB(24, 32, 24, 16),
+        padding: narrow
+            ? const EdgeInsets.fromLTRB(16, 16, 16, 8)
+            : const EdgeInsets.fromLTRB(24, 32, 24, 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                DecoratedBox(
-                  decoration: const BoxDecoration(
-                    boxShadow: [
-                      BoxShadow(blurRadius: 30, color: Color(0x66000000)),
-                    ],
-                  ),
-                  child: SizedBox.square(
-                    dimension: wide ? 208 : 140,
-                    child: art,
-                  ),
-                ),
-                const SizedBox(width: 24),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        kind,
-                        style: theme.bodyMedium!.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Semantics(
-                        header: true,
-                        child: Text(
-                          title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.displaySmall!.copyWith(
-                            fontSize: wide && title.length < 28 ? 48 : 30,
-                          ),
-                        ),
-                      ),
-                      if (note.isNotEmpty) ...[
-                        const SizedBox(height: 10),
-                        Text(
-                          note,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.bodyMedium,
-                        ),
-                      ],
-                      const SizedBox(height: 12),
-                      DefaultTextStyle(
-                        style: theme.bodyMedium!,
-                        child: Wrap(
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            for (final (i, fact) in facts.indexed) ...[
-                              if (i > 0) const Text('  ·  '),
-                              fact,
-                            ],
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+            if (narrow) ...[
+              Center(child: cover),
+              const SizedBox(height: 16),
+              text,
+            ] else
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  cover,
+                  const SizedBox(width: 24),
+                  Expanded(child: text),
+                ],
+              ),
             if (actions.isNotEmpty) ...[
-              const SizedBox(height: 22),
-              Row(spacing: 10, children: actions),
+              SizedBox(height: narrow ? 10 : 22),
+              Row(spacing: narrow ? 4 : 10, children: actions),
             ],
           ],
         ),
@@ -196,7 +208,7 @@ class SectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(24, 24, 24, 10),
+    padding: EdgeInsets.fromLTRB(context.gutter, 24, context.gutter, 10),
     child: Semantics(
       header: true,
       child: Text(text, style: Theme.of(context).textTheme.headlineSmall),
@@ -221,7 +233,7 @@ class PageSkeleton extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Skeleton(width: 180, height: 180, radius: 6),
+              Skeleton(width: 140, height: 140, radius: 6),
               SizedBox(width: 24),
               Expanded(
                 child: Column(
@@ -229,9 +241,9 @@ class PageSkeleton extends StatelessWidget {
                   children: [
                     Skeleton(width: 70, height: 12),
                     SizedBox(height: 14),
-                    Skeleton(width: 280, height: 36),
+                    Skeleton(height: 36),
                     SizedBox(height: 16),
-                    Skeleton(width: 180, height: 12),
+                    Skeleton(width: 100, height: 12),
                   ],
                 ),
               ),

@@ -96,7 +96,8 @@ class _Entry {
   String get id => playlist?.id ?? special;
 }
 
-/// Your Library: everything on the server, on the left side of the window.
+/// Your Library: everything on the server, on the left side of the window or as
+/// a page of its own.
 class Sidebar extends ConsumerStatefulWidget {
   const Sidebar({super.key, required this.collapsed});
 
@@ -292,7 +293,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
           key: ValueKey(entry.id),
           children: [
             Expanded(
-              child: ReorderableDragStartListener(
+              child: _Draggable(
                 index: index,
                 child: MouseRegion(
                   cursor: SystemMouseCursors.grab,
@@ -302,7 +303,10 @@ class _SidebarState extends ConsumerState<Sidebar> {
                       color: Colors.transparent,
                       child: Row(
                         children: [
-                          const Icon(Icons.drag_indicator_rounded, size: 18),
+                          if (context.isTouch)
+                            DragHandle(index)
+                          else
+                            const Icon(Icons.drag_indicator_rounded, size: 18),
                           const SizedBox(width: 6),
                           SizedBox.square(
                             dimension: 40,
@@ -399,7 +403,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
               }
               return ListView.builder(
                 padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-                itemExtent: 60,
+                itemExtent: context.isTouch ? 68 : 60,
                 itemCount: shown.length,
                 itemBuilder: (_, i) => _EntryView(
                   shown[i],
@@ -428,12 +432,14 @@ class _SidebarState extends ConsumerState<Sidebar> {
       padding: const EdgeInsets.fromLTRB(8, 6, 8, 2),
       child: Row(
         children: [
-          toggle,
+          if (context.isCompact) const SizedBox(width: 8) else toggle,
           const SizedBox(width: 4),
           Expanded(
             child: Text(
               'Your Library',
-              style: Theme.of(context).textTheme.titleSmall,
+              style: context.isCompact
+                  ? Theme.of(context).textTheme.headlineSmall
+                  : Theme.of(context).textTheme.titleSmall,
             ),
           ),
           IconButton(
@@ -466,7 +472,7 @@ class _SidebarState extends ConsumerState<Sidebar> {
   );
 
   Widget _tools(BuildContext context, {required bool grid}) => SizedBox(
-    height: 40,
+    height: context.isTouch ? 48 : 40,
     child: Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8),
       child: Row(
@@ -543,6 +549,19 @@ class _SidebarState extends ConsumerState<Sidebar> {
       ),
     ),
   );
+}
+
+/// A row that a mouse can drag anywhere. Fingers need its handle.
+class _Draggable extends StatelessWidget {
+  const _Draggable({required this.index, required this.child});
+
+  final int index;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => context.isTouch
+      ? child
+      : ReorderableDragStartListener(index: index, child: child);
 }
 
 enum _Shape { row, tile, cover }
@@ -633,7 +652,7 @@ class _EntryViewState extends ConsumerState<_EntryView> {
               children: [title, const SizedBox(height: 3), subtitle],
             ),
           ),
-          if (_hovered && entry.onPlay != null)
+          if (_hovered && !context.isTouch && entry.onPlay != null)
             IconButton(
               tooltip: 'Play "${entry.title}"',
               onPressed: entry.onPlay,
@@ -672,6 +691,7 @@ class _EntryViewState extends ConsumerState<_EntryView> {
                     context,
                     position,
                     playlistActions(context, ref, playlist),
+                    header: _title(context, playlist.name),
                   ),
                 ),
           child: GestureDetector(
@@ -728,6 +748,16 @@ class _EntryViewState extends ConsumerState<_EntryView> {
     _ => false,
   };
 }
+
+Widget _title(BuildContext context, String name) => Padding(
+  padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+  child: Text(
+    name,
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
+    style: Theme.of(context).textTheme.titleSmall,
+  ),
+);
 
 /// The cover of a list that the app makes itself.
 class SpecialCover extends StatelessWidget {

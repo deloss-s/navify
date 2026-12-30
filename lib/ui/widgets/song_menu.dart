@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -9,7 +10,10 @@ import '../../state/library.dart';
 import '../../state/session.dart';
 import '../../state/ui_state.dart';
 import '../format.dart';
+import '../theme.dart';
 import 'common.dart';
+import 'cover.dart';
+import 'download_button.dart';
 
 PopupMenuItem<VoidCallback> menuItem(
   IconData icon,
@@ -28,7 +32,7 @@ PopupMenuItem<VoidCallback> menuItem(
 );
 
 /// Opens a menu as soon as the secondary button goes down. A tap recognizer
-/// would wait for the release.
+/// would wait for the release. Fingers hold instead.
 class MenuArea extends StatelessWidget {
   const MenuArea({super.key, required this.onMenu, required this.child});
 
@@ -40,16 +44,63 @@ class MenuArea extends StatelessWidget {
     onPointerDown: (event) {
       if (event.buttons == kSecondaryButton) onMenu?.call(event.position);
     },
-    child: child,
+    child: !context.isTouch || onMenu == null
+        ? child
+        : GestureDetector(
+            onLongPressStart: (details) {
+              unawaited(HapticFeedback.selectionClick());
+              onMenu!(details.globalPosition);
+            },
+            child: child,
+          ),
   );
 }
 
-/// Opens a menu at [position] on the screen and runs what was chosen.
+/// Opens a menu and runs what was chosen: at [position] on the screen, or from
+/// below with [header] on top when there is no mouse.
 Future<void> showActions(
   BuildContext context,
   Offset position,
-  List<PopupMenuEntry<VoidCallback>> items,
-) async {
+  List<PopupMenuEntry<VoidCallback>> items, {
+  Widget? header,
+}) async {
+  if (context.isTouch) {
+    final action = await showModalBottomSheet<VoidCallback>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      constraints: const BoxConstraints(maxWidth: 560),
+      builder: (sheet) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (header != null) ...[header, const PopupMenuDivider()],
+              for (final item in items)
+                item is PopupMenuItem<VoidCallback>
+                    ? Semantics(
+                        button: true,
+                        child: InkWell(
+                          onTap: () => Navigator.pop(sheet, item.value),
+                          child: Container(
+                            constraints: const BoxConstraints(minHeight: 50),
+                            padding: const EdgeInsets.symmetric(horizontal: 24),
+                            child: item.child,
+                          ),
+                        ),
+                      )
+                    : item,
+            ],
+          ),
+        ),
+      ),
+    );
+    action?.call();
+    return;
+  }
   final overlay = Overlay.of(context).context.findRenderObject()! as RenderBox;
   final action = await showMenu(
     context: context,
@@ -81,7 +132,7 @@ Future<void> showSongMenu(
     (song) => ref.read(likesProvider)[song.id] ?? song.starred,
   );
   final likes = ref.read(likesProvider.notifier);
-  return showActions(context, position, [
+  return showActions(context, position, header: _header(context, songs), [
     menuItem(Icons.playlist_play_rounded, 'Play next', () {
       player.playNext(songs);
       showMessage('Playing next');
@@ -98,7 +149,7 @@ Future<void> showSongMenu(
     if (canDownload && !songs.every((song) => downloads.isWanted(song.id)))
       menuItem(Icons.download_rounded, 'Download', () {
         downloads.keepSongs(songs);
-        showMessage('Downloading');
+        showMessage(downloadMessage(downloads));
       })
     else if (canDownload && songs.every((song) => downloads.isSingle(song.id)))
       menuItem(
@@ -141,6 +192,44 @@ Future<void> showSongMenu(
       ),
     ),
   ]);
+}
+
+Widget _header(BuildContext context, List<Song> songs) {
+  final theme = Theme.of(context).textTheme;
+  final song = songs.length == 1 ? songs.single : null;
+  return Padding(
+    padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+    child: Row(
+      children: [
+        if (song != null) ...[
+          Cover(song.coverArt, size: 44),
+          const SizedBox(width: 14),
+        ],
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                song?.title ?? count(songs.length, 'song'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.titleSmall,
+              ),
+              if (song != null) ...[
+                const SizedBox(height: 3),
+                Text(
+                  song.artist,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.bodySmall,
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 /// Lets the user pick one of their playlists, or make a new one.

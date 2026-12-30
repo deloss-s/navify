@@ -1,8 +1,11 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/animation.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import 'channel_secret_store.dart';
 import 'platform_services.dart';
 
 /// macOS, through macos/Runner/PlatformChannel.swift.
@@ -36,6 +39,9 @@ class MacosPlatform implements PlatformServices {
   String get version => _start['version'] ?? '';
 
   @override
+  bool get isTouch => false;
+
+  @override
   double get windowButtonsWidth => 84;
 
   @override
@@ -45,7 +51,17 @@ class MacosPlatform implements PlatformServices {
   int get defaultCoverCacheMegabytes => 500;
 
   @override
-  SecretStore get secrets => const _Keychain(_channel);
+  SecretStore get secrets => const ChannelSecretStore(_channel);
+
+  @override
+  ValueListenable<bool> get mobileData => const AlwaysStoppedAnimation(false);
+
+  @override
+  Stream<void> get networkChanges => const Stream.empty();
+
+  /// macOS lets the app work with its window closed as it is.
+  @override
+  void updateWork({required bool playing, String? downloading}) {}
 
   @override
   Stream<MenuCommand> get menuCommands => _commands.stream;
@@ -59,28 +75,4 @@ class MacosPlatform implements PlatformServices {
 
   @override
   void titleBarDoubleClick() => _channel.invokeMethod('titleBarDoubleClick');
-}
-
-class _Keychain implements SecretStore {
-  const _Keychain(this._channel);
-
-  final MethodChannel _channel;
-
-  Future<String?> _call(String method, Map<String, String> arguments) async {
-    try {
-      return await _channel.invokeMethod<String>(method, arguments);
-    } on PlatformException catch (error) {
-      throw SecretStoreException(error.message ?? 'Unknown error');
-    }
-  }
-
-  @override
-  Future<String?> read(String key) => _call('readSecret', {'key': key});
-
-  @override
-  Future<void> write(String key, String value) =>
-      _call('writeSecret', {'key': key, 'value': value});
-
-  @override
-  Future<void> delete(String key) => _call('deleteSecret', {'key': key});
 }

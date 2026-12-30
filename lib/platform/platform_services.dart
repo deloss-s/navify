@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
+
 /// What the app needs from the operating system beyond Flutter and the audio
 /// engine. Each platform has its own implementation.
 abstract interface class PlatformServices {
@@ -16,6 +18,10 @@ abstract interface class PlatformServices {
   /// The app's own version.
   String get version;
 
+  /// Whether it is used with fingers: larger targets, long presses in place of
+  /// right clicks, and the system's own volume.
+  bool get isTouch;
+
   /// The space that the system's window buttons take in the top left corner.
   double get windowButtonsWidth;
 
@@ -26,6 +32,16 @@ abstract interface class PlatformServices {
   int get defaultCoverCacheMegabytes;
 
   SecretStore get secrets;
+
+  /// Whether the connection is one that the user may pay for by the megabyte.
+  ValueListenable<bool> get mobileData;
+
+  /// Fires when the system has moved to another network.
+  Stream<void> get networkChanges;
+
+  /// Tells the system what goes on without the window: music, or downloads
+  /// with a text about their progress.
+  void updateWork({required bool playing, String? downloading});
 
   /// Commands chosen in the system's menu bar.
   Stream<MenuCommand> get menuCommands;

@@ -2,7 +2,7 @@
 
 A music player for your own [Navidrome](https://www.navidrome.org) server. It talks to that server and to nothing else.
 
-It plays your albums, playlists and genres without gaps, keeps a queue you can rearrange, shows synced lyrics and reports listens back to Navidrome. The macOS version is ready to use. Windows and Android follow.
+It plays your albums, playlists and genres without gaps, keeps a queue you can rearrange, shows synced lyrics and reports listens back to Navidrome. It runs on macOS and Android, including foldable phones. Windows follows.
 
 ## Install on macOS
 
@@ -11,13 +11,31 @@ You need macOS 12 or newer on Apple Silicon.
 1. Open `installers/Navify-<version>-arm64.dmg` and drag Navify to Applications. If there is no such file yet, see [Build for macOS](#build-for-macos).
 2. Open Navify. A copy you downloaded is blocked at first, because the app is not signed with a paid certificate. Go to System Settings → Privacy & Security, scroll down and click **Open Anyway**. This is needed once per version.
 
+## Install on Android
+
+You need Android 8 or newer on a 64-bit (arm64) phone.
+
+1. Copy `installers/Navify-<version>-Android.apk` to the phone and open it.
+2. Android asks whether the app that opened the file may install unknown apps. Allow it, go back and install. Play Protect may warn that it does not know the developer: choose to install anyway.
+3. On a Samsung phone, go to Settings → Battery → Background usage limits → **Never sleeping apps** and add Navify. Without it the system may stop music after a while with the screen off. The names differ a little between versions.
+
+Updates install over the old version and keep everything, as long as they are signed with the same key. See [Build for Android](#build-for-android).
+
+## On a phone
+
+- A tap plays a song. Hold it for the menu.
+- A tap on the small player, or a swipe up, opens the large one. Back closes it.
+- The outer screen of a foldable phone has tabs at the bottom. The inner one shows the library next to the page, and the queue next to the player when held sideways. Folding keeps the page and the music. Half folded on a table, the player moves its buttons to the lower half.
+- **Arrange songs** in the menu of your playlist changes their order.
+- Mobile data has its own quality in Settings. Downloads wait for Wi-Fi unless you allow them there.
+
 ## Connect
 
-Enter the address of your server, for example `https://music.example.com`, and your Navidrome username and password. The password is kept in the macOS Keychain.
+Enter the address of your server, for example `https://music.example.com`, and your Navidrome username and password. The password is kept in the macOS Keychain, or on Android encrypted with a key from the Android Keystore.
 
 - An `http://` address works, but then others in the same network can listen in. Navify warns about it.
 - After an update macOS may ask whether Navify can use its Keychain item. Choose **Always Allow**.
-- A certificate from your own authority works once you add the authority to the Keychain and mark it as trusted, then restart Navify.
+- A certificate from your own authority works once you add the authority to the Keychain and mark it as trusted, then restart Navify. On Android, install it as a CA certificate in the security settings.
 
 ## Shortcuts
 
@@ -35,17 +53,17 @@ In lists, a double click plays from that song on, ⇧ and ⌘ select several, an
 
 ## Playlists
 
-- The pencil above your playlists turns on arranging: drag them into your own order and hide those you do not need. Hidden ones can still be found with the search there. The server has no place for either, so both stay on this computer.
+- The pencil above your playlists turns on arranging: drag them into your own order and hide those you do not need. Hidden ones can still be found with the search there. The server has no place for either, so both stay on this device.
 - **Edit cover** in the menu of your playlist makes a cover from its name and simple shapes, and saves it on the server. **Remove cover** returns the one the server makes itself. This works with Navidrome 0.64.2; an older server may not support it.
 
 The accent color is in Settings.
 
 ## Listen offline
 
-The arrow on the page of a playlist, an album or Liked Songs downloads it to this computer. Single songs and playlists have **Download** in their menus. Without the server Navify shows what is downloaded and plays it, and reports the listens once the server is back.
+The arrow on the page of a playlist, an album or Liked Songs downloads it to this device. Single songs and playlists have **Download** in their menus. Without the server Navify shows what is downloaded and plays it, and reports the listens once the server is back.
 
 - Downloaded playlists and Liked Songs follow changes on the server while Navify is connected.
-- **Downloaded** in the library lists all songs on this computer. Their quality and the space they take are in Settings.
+- **Downloaded** in the library lists all songs on this device. Their quality and the space they take are in Settings.
 - Signing out deletes the downloads.
 - Lyrics and changes of playlists and likes need the server.
 
@@ -112,6 +130,44 @@ The result is `installers/Navify-<version>-arm64.dmg`. It replaces installers of
 
 The icon is drawn by `swift tool/make_icon.swift`.
 
+## Build for Android
+
+Android Studio is not needed. Install the tools once:
+
+```sh
+brew install openjdk@17
+brew install --cask android-commandlinetools
+```
+
+Then build:
+
+```sh
+scripts/build_android.sh
+```
+
+The result is `installers/Navify-<version>-Android.apk`.
+
+It is signed with `android/release.jks`, and `android/keystore.properties` holds the password. Neither is in git. The very first time there is no key, and this makes one:
+
+```sh
+scripts/build_android.sh --new-key
+```
+
+**Keep a copy of both files in a safe place.** Without them no update can be installed over the old version: Navify would have to be removed first, together with its downloads and settings.
+
+## Release
+
+1. Raise `version` in `pubspec.yaml`, including the number after `+`. Android refuses an update without that.
+2. Run the tests, then `scripts/build_macos.sh` and `scripts/build_android.sh`.
+
+## Known limitations
+
+- The Android version has been tested on an emulator of a foldable phone with Android 16, not on a real phone. An hour of music with the screen off, Bluetooth headphones and Android 17 have not been tried.
+- After a cold start, headphone buttons work once something has been played in Navify.
+- Android 15 and newer allow about six hours of downloading a day in the background. The rest continues when Navify is open.
+- On a phone, songs are chosen one at a time.
+- Tested with Navidrome 0.64.2 only.
+
 ## Troubleshooting
 
 | Problem | Solution |
@@ -122,6 +178,9 @@ The icon is drawn by `swift tool/make_icon.swift`.
 | `This version of Navidrome cannot do that` | Covers of playlists need a newer server. Update it |
 | `Offline` in the top bar | Navify keeps trying by itself. Click it to try at once |
 | A song does not play in a lower quality | The server needs ffmpeg to convert it. Choose Original in Settings |
+| `App not installed` on the phone | The installed version is signed with another key. Remove it first; its downloads and settings go with it |
+| Music stops with the screen off | See step 3 of [Install on Android](#install-on-android) |
+| `There is no signing key` | See [Build for Android](#build-for-android) |
 | `Xcode not installed` | `flutter build macos` and `flutter run` need the full Xcode. Use `scripts/build_macos.sh` |
 | `Port 14533 is taken by another program` | Find it with `lsof -i :14533` and stop it |
 | `The test server is not ready` | Look at `test_server/navidrome.log` |

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The password cannot be decrypted on another phone, and downloads are large.
+     Android 12 and newer copy apps to a new phone even with allowBackup off. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="root"/>
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="root"/>
+    </device-transfer>
+</data-extraction-rules>

@@ -80,92 +80,95 @@ class _CoverEditorState extends ConsumerState<CoverEditor> {
       padding: const EdgeInsets.only(top: 16, bottom: 8),
       child: Text(text, style: theme.bodySmall),
     );
+    final preview = Column(
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(8),
+          child: Semantics(
+            image: true,
+            label: 'Preview of the cover',
+            child: CustomPaint(
+              size: Size.square(context.isCompact ? 200 : 280),
+              painter: CoverPainter(_design),
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        TextButton.icon(
+          onPressed: () => setState(() {
+            _style = _any(CoverStyle.values);
+            _palette = _random.nextInt(coverPalettes.length);
+            _seed = _random.nextInt(1 << 31);
+          }),
+          icon: const Icon(Icons.casino_outlined, size: 18),
+          label: const Text('Surprise me'),
+        ),
+      ],
+    );
+    final options = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        TextField(
+          controller: _title,
+          maxLength: 80,
+          decoration: const InputDecoration(
+            hintText: 'Text on the cover',
+            counterText: '',
+          ),
+          onChanged: (_) => setState(() {}),
+        ),
+        label('Shapes'),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final style in CoverStyle.values)
+              PillButton(
+                label: style.label,
+                selected: style == _style,
+                onSelected: () => setState(() => _style = style),
+              ),
+          ],
+        ),
+        label('Colors'),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final (i, colors) in coverPalettes.indexed)
+              Swatch(
+                tooltip: 'Colors ${i + 1}',
+                colors: colors,
+                selected: i == _palette,
+                onSelected: () => setState(() => _palette = i),
+              ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        TextButton.icon(
+          onPressed: () => setState(() => _seed = _random.nextInt(1 << 31)),
+          icon: const Icon(Icons.shuffle_rounded, size: 18),
+          label: const Text('Move shapes'),
+        ),
+      ],
+    );
+    final compact = context.isCompact;
     return AlertDialog(
+      insetPadding: compact ? const EdgeInsets.all(16) : null,
       title: Text('Edit cover', style: theme.headlineSmall),
       content: SizedBox(
         width: 620,
         child: SingleChildScrollView(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Column(
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: Semantics(
-                      image: true,
-                      label: 'Preview of the cover',
-                      child: CustomPaint(
-                        size: const Size.square(280),
-                        painter: CoverPainter(_design),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextButton.icon(
-                    onPressed: () => setState(() {
-                      _style = _any(CoverStyle.values);
-                      _palette = _random.nextInt(coverPalettes.length);
-                      _seed = _random.nextInt(1 << 31);
-                    }),
-                    icon: const Icon(Icons.casino_outlined, size: 18),
-                    label: const Text('Surprise me'),
-                  ),
-                ],
-              ),
-              const SizedBox(width: 24),
-              Expanded(
-                child: Column(
+          child: compact
+              ? Column(children: [preview, const SizedBox(height: 8), options])
+              : Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    TextField(
-                      controller: _title,
-                      maxLength: 80,
-                      decoration: const InputDecoration(
-                        hintText: 'Text on the cover',
-                        counterText: '',
-                      ),
-                      onChanged: (_) => setState(() {}),
-                    ),
-                    label('Shapes'),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        for (final style in CoverStyle.values)
-                          PillButton(
-                            label: style.label,
-                            selected: style == _style,
-                            onSelected: () => setState(() => _style = style),
-                          ),
-                      ],
-                    ),
-                    label('Colors'),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        for (final (i, colors) in coverPalettes.indexed)
-                          Swatch(
-                            tooltip: 'Colors ${i + 1}',
-                            colors: colors,
-                            selected: i == _palette,
-                            onSelected: () => setState(() => _palette = i),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    TextButton.icon(
-                      onPressed: () =>
-                          setState(() => _seed = _random.nextInt(1 << 31)),
-                      icon: const Icon(Icons.shuffle_rounded, size: 18),
-                      label: const Text('Move shapes'),
-                    ),
+                    preview,
+                    const SizedBox(width: 24),
+                    Expanded(child: options),
                   ],
                 ),
-              ),
-            ],
-          ),
         ),
       ),
       actions: [

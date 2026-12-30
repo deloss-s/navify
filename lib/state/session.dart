@@ -70,6 +70,10 @@ class SessionNotifier extends Notifier<Session> {
   @override
   Session build() {
     ref.onDispose(() => _reconnect?.cancel());
+    final networks = _services.platform.networkChanges.listen((_) {
+      if (state.offline) refresh();
+    });
+    ref.onDispose(networks.cancel);
     final saved = ref.read(savedConfigProvider);
     if (saved == null) return const Session();
     _use(_newClient(saved));

@@ -52,6 +52,7 @@ class Downloads extends ChangeNotifier {
   /// Songs being downloaded, and what stops them.
   final _active = <String, Completer<void>>{};
   int _workers = 0;
+  bool _paused = false;
   int _parts = 0;
 
   /// Covers that the server does not have.
@@ -73,6 +74,25 @@ class Downloads extends ChangeNotifier {
 
   /// Messages for the user.
   Stream<String> get problems => _problems.stream;
+
+  bool get isRunning => _active.isNotEmpty;
+
+  /// Whether to wait for a better network. What is on its way starts again
+  /// later.
+  bool get paused => _paused;
+  set paused(bool value) {
+    if (value == _paused) return;
+    _paused = value;
+    if (value) {
+      for (final abort in _active.values) {
+        abort.complete();
+      }
+      _active.clear();
+      _notify();
+    } else {
+      resume();
+    }
+  }
 
   bool isReady(String songId) => _ready.contains(songId);
   bool isFailed(String songId) => _failed.contains(songId);
@@ -305,7 +325,7 @@ class Downloads extends ChangeNotifier {
   }
 
   void _work() {
-    if (_folder == null || source == null) return;
+    if (_folder == null || source == null || _paused) return;
     while (_workers < _parallel) {
       unawaited(_worker());
     }
@@ -324,7 +344,7 @@ class Downloads extends ChangeNotifier {
     }
   }
 
-  Song? _nextSong() => _folder == null
+  Song? _nextSong() => _folder == null || _paused
       ? null
       : _wanted.values
             .where(
@@ -385,7 +405,7 @@ class Downloads extends ChangeNotifier {
   Future<void> _downloadCovers() async {
     try {
       for (final id in _covers) {
-        if (_folder == null) return;
+        if (_folder == null || _paused) return;
         await _downloadCover(id);
       }
     } on ApiError {

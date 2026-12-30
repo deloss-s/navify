@@ -23,10 +23,10 @@ class MediaCard extends StatefulWidget {
     this.icon = Icons.album_rounded,
   });
 
-  static const width = 172.0;
+  static double width(BuildContext context) => context.isCompact ? 152 : 172;
 
-  /// The height next to a cover of [width].
-  static const height = 236.0;
+  /// The rest is for the text under the cover.
+  static double height(BuildContext context) => width(context) + 64;
 
   final String title;
   final String subtitle;
@@ -79,7 +79,7 @@ class _MediaCardState extends State<MediaCard> {
                     round: widget.round,
                     icon: widget.icon,
                   ),
-                  if (widget.onPlay != null && _hovered)
+                  if (widget.onPlay != null && _hovered && !context.isTouch)
                     Positioned(
                       right: 8,
                       bottom: 8,
@@ -195,7 +195,11 @@ class _CardRowState extends State<CardRow> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
-            padding: const EdgeInsets.only(left: 24, right: 16, bottom: 4),
+            padding: EdgeInsets.only(
+              left: context.gutter,
+              right: 16,
+              bottom: 4,
+            ),
             child: Row(
               children: [
                 Expanded(
@@ -204,7 +208,7 @@ class _CardRowState extends State<CardRow> {
                     style: Theme.of(context).textTheme.headlineSmall,
                   ),
                 ),
-                if (cards != null && cards.length > 3) ...[
+                if (cards != null && cards.length > 3 && !context.isTouch) ...[
                   IconButton(
                     tooltip: 'Scroll left',
                     onPressed: () => _move(-1),
@@ -220,12 +224,13 @@ class _CardRowState extends State<CardRow> {
             ),
           ),
           SizedBox(
-            height: MediaCard.height,
+            height: MediaCard.height(context),
             child: ListView.builder(
               controller: _scroll,
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              itemExtent: MediaCard.width,
+              // The cards have a border of 10 themselves.
+              padding: EdgeInsets.symmetric(horizontal: context.gutter - 10),
+              itemExtent: MediaCard.width(context),
               itemCount: cards?.length ?? 6,
               itemBuilder: (context, index) =>
                   cards?[index] ??

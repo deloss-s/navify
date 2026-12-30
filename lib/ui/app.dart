@@ -10,6 +10,7 @@ import '../platform/platform_services.dart';
 import '../state/library.dart';
 import '../state/session.dart';
 import '../state/ui_state.dart';
+import 'format.dart';
 import 'login_screen.dart';
 import 'shell.dart';
 import 'theme.dart';
@@ -41,19 +42,23 @@ class _NavifyAppState extends ConsumerState<NavifyApp> {
   late final StreamSubscription<String> _problems;
   late final AppLifecycleListener _lifecycle;
   bool _typing = false;
+  Timer? _work;
 
   @override
   void initState() {
     super.initState();
+    _services.player.addListener(_onWork);
+    _services.downloads.addListener(_onWork);
     _commands = _services.platform.menuCommands.listen(_run);
     _errors = _services.player.errors.listen(showMessage);
     _problems = _services.downloads.problems.listen(showMessage);
     _lifecycle = AppLifecycleListener(
       onExitRequested: () async {
-        await _services.player.savePosition();
-        await ref.read(settingsProvider.notifier).save();
+        await _save();
         return AppExitResponse.exit;
       },
+      // Android ends apps in the background without a word.
+      onPause: () => unawaited(_save()),
     );
     FocusManager.instance.addListener(_onFocus);
     _updateMenu();
@@ -61,6 +66,9 @@ class _NavifyAppState extends ConsumerState<NavifyApp> {
 
   @override
   void dispose() {
+    _work?.cancel();
+    _services.player.removeListener(_onWork);
+    _services.downloads.removeListener(_onWork);
     unawaited(_commands.cancel());
     unawaited(_errors.cancel());
     unawaited(_problems.cancel());
@@ -68,6 +76,24 @@ class _NavifyAppState extends ConsumerState<NavifyApp> {
     FocusManager.instance.removeListener(_onFocus);
     super.dispose();
   }
+
+  Future<void> _save() async {
+    await _services.player.savePosition();
+    await ref.read(settingsProvider.notifier).save();
+  }
+
+  /// Tells the system what goes on, a moment later: between two songs there
+  /// is nothing for an instant.
+  void _onWork() => _work ??= Timer(const Duration(milliseconds: 500), () {
+    _work = null;
+    final downloads = _services.downloads;
+    _services.platform.updateWork(
+      playing: _services.player.isPlaying,
+      downloading: downloads.isRunning
+          ? '${downloads.readyCount} of ${count(downloads.totalCount, 'song')}'
+          : null,
+    );
+  });
 
   void _onFocus() {
     final context = FocusManager.instance.primaryFocus?.context;
@@ -158,15 +184,29 @@ class _NavifyAppState extends ConsumerState<NavifyApp> {
       debugShowCheckedModeBanner: false,
       theme: buildTheme(
         Color(ref.watch(settingsProvider.select((s) => s.accent))),
+        touch: _services.platform.isTouch,
       ),
       scaffoldMessengerKey: messengerKey,
       builder: (context, child) => Focus(
         canRequestFocus: false,
         skipTraversal: true,
         onKeyEvent: _onKey,
-        child: child!,
+        child: _services.platform.isTouch ? _onPhone(child!) : child!,
       ),
       home: signedIn ? const Shell() : const LoginScreen(),
     );
   }
+
+  /// Light icons in the bars of the system, which the app draws behind. Rows
+  /// have a fixed height, with room for text a third larger than usual.
+  static Widget _onPhone(Widget child) => AnnotatedRegion(
+    value: const SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: Brightness.light,
+      systemNavigationBarColor: Colors.transparent,
+      systemNavigationBarIconBrightness: Brightness.light,
+      systemNavigationBarContrastEnforced: false,
+    ),
+    child: MediaQuery.withClampedTextScaling(maxScaleFactor: 1.3, child: child),
+  );
 }

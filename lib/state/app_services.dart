@@ -34,14 +34,17 @@ class AppServices {
     final settings = Settings.fromJson(
       settingsFile.read(),
       defaultCacheMegabytes: platform.defaultCoverCacheMegabytes,
+      // On a phone it would cover the page.
+      defaultPanelOpen: !platform.isTouch,
     );
+    final mobileData = platform.mobileData.value;
     final covers = CoverCache(
       Directory('${platform.cacheDirectory.path}/covers'),
       maxBytes: settings.coverCacheMegabytes * 1024 * 1024,
     );
     final downloads = Downloads(
       Directory('${platform.dataDirectory.path}/downloads'),
-    );
+    )..paused = mobileData && !settings.downloadOnMobile;
     final library = ServerLibrary(covers, downloads)
       ..downloadQuality = settings.downloadQuality;
     final scrobbler = Scrobbler(
@@ -63,7 +66,7 @@ class AppServices {
         scrobbler: scrobbler,
         queueFile: JsonFile(data('queue.json')),
         positionFile: JsonFile(data('position.json')),
-        quality: settings.quality,
+        quality: settings.qualityFor(mobileData: mobileData),
         volume: settings.volume,
         replayGain: settings.replayGain,
       ),

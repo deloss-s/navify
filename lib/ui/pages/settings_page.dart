@@ -33,8 +33,8 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
       context,
       title: 'Remove all downloads?',
       text:
-          'Downloaded music will be deleted from this computer. Nothing '
-          'changes on the server.',
+          'Downloaded music will be deleted from this ${context.device}. '
+          'Nothing changes on the server.',
       action: 'Remove all',
     );
     if (sure) downloads.removeAll();
@@ -61,7 +61,10 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
     return Align(
       alignment: Alignment.topCenter,
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(24, 32, 24, 32),
+        // Below the button that leads back.
+        padding: context.isCompact
+            ? const EdgeInsets.fromLTRB(16, 56, 16, 32)
+            : const EdgeInsets.fromLTRB(24, 32, 24, 32),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 640),
           child: Column(
@@ -73,13 +76,17 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
                     .copyWith(fontSize: 32),
               ),
               _Section('Account', [
-                _Line('Server', child: Text('${session.config?.url ?? ''}')),
+                _Line(
+                  'Server',
+                  large: true,
+                  child: Text('${session.config?.url ?? ''}'),
+                ),
                 _Line('User', child: Text(session.username)),
                 _Line(
                   'Sign out',
                   detail:
                       'Deletes the password, the queue, the covers and the '
-                      'downloads from this computer.',
+                      'downloads from this ${context.device}.',
                   child: OutlinedButton(
                     onPressed: () => unawaited(signOut(context, ref)),
                     child: const Text('Sign out'),
@@ -89,6 +96,7 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
               _Section('Appearance', [
                 _Line(
                   'Accent color',
+                  large: true,
                   child: Wrap(
                     children: [
                       for (final MapEntry(key: name, value: color)
@@ -106,6 +114,7 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
                 ),
                 _Line(
                   'Any other color',
+                  large: true,
                   child: _HueSlider(
                     color: Color(settings.accent),
                     onChanged: (color) =>
@@ -115,7 +124,7 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
               ]),
               _Section('Playback', [
                 _Line(
-                  'Quality',
+                  context.isTouch ? 'Quality on Wi-Fi' : 'Quality',
                   detail:
                       'Anything but Original asks the server to convert songs '
                       'that are larger. Applies from the next song.',
@@ -127,6 +136,17 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
                         change((s) => s.copyWith(quality: quality)),
                   ),
                 ),
+                if (context.isTouch)
+                  _Line(
+                    'Quality on mobile data',
+                    child: _Choice(
+                      value: settings.mobileQuality,
+                      values: Quality.values,
+                      label: (quality) => quality.label,
+                      onChanged: (quality) =>
+                          change((s) => s.copyWith(mobileQuality: quality)),
+                    ),
+                  ),
                 _Line(
                   'Even out loudness',
                   detail:
@@ -155,6 +175,16 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
                         change((s) => s.copyWith(downloadQuality: quality)),
                   ),
                 ),
+                if (context.isTouch)
+                  _Line(
+                    'Download over mobile data',
+                    detail: 'When off, downloads wait for Wi-Fi.',
+                    child: Switch(
+                      value: settings.downloadOnMobile,
+                      onChanged: (on) =>
+                          change((s) => s.copyWith(downloadOnMobile: on)),
+                    ),
+                  ),
                 _Line(
                   'In use',
                   detail: count(downloaded, 'song'),
@@ -176,7 +206,7 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
                   ),
                 ),
               ]),
-              _Section('Covers on this computer', [
+              _Section('Covers on this ${context.device}', [
                 _Line(
                   'Limit',
                   detail: 'Covers not shown for the longest are deleted first.',
@@ -259,7 +289,7 @@ Future<void> signOut(BuildContext context, WidgetRef ref) async {
     title: 'Sign out?',
     text:
         'The password, the queue, the covers and the downloads will be deleted '
-        'from this computer. Nothing changes on the server.',
+        'from this ${context.device}. Nothing changes on the server.',
     action: 'Sign out',
   );
   if (sure) await session.signOut();
@@ -297,34 +327,57 @@ class _Section extends StatelessWidget {
 }
 
 class _Line extends StatelessWidget {
-  const _Line(this.title, {required this.child, this.detail});
+  const _Line(
+    this.title, {
+    required this.child,
+    this.detail,
+    this.large = false,
+  });
 
   final String title;
   final String? detail;
   final Widget child;
 
+  /// Whether the child needs a line of its own on a narrow page.
+  final bool large;
+
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-    child: Row(
+  Widget build(BuildContext context) {
+    final text = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title, style: Theme.of(context).textTheme.titleSmall),
-              if (detail != null) ...[
-                const SizedBox(height: 4),
-                Text(detail!, style: Theme.of(context).textTheme.bodySmall),
-              ],
-            ],
-          ),
-        ),
-        const SizedBox(width: 24),
-        child,
+        Text(title, style: Theme.of(context).textTheme.titleSmall),
+        if (detail != null) ...[
+          const SizedBox(height: 4),
+          Text(detail!, style: Theme.of(context).textTheme.bodySmall),
+        ],
       ],
-    ),
-  );
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) => Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: context.isCompact ? 14 : 18,
+          vertical: 14,
+        ),
+        child: large && constraints.maxWidth < 480
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  text,
+                  const SizedBox(height: 10),
+                  SizedBox(width: double.infinity, child: child),
+                ],
+              )
+            : Row(
+                children: [
+                  Expanded(child: text),
+                  SizedBox(width: context.isCompact ? 12 : 24),
+                  child,
+                ],
+              ),
+      ),
+    );
+  }
 }
 
 class _Choice<T> extends StatelessWidget {

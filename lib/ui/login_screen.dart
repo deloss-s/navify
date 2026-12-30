@@ -91,9 +91,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           Expanded(
             child: Center(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.only(bottom: TopBar.height),
-                child: SizedBox(
-                  width: 360,
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, TopBar.height),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 360),
                   child: AutofillGroup(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -114,7 +114,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           label: 'Server URL',
                           controller: _url,
                           hint: 'https://music.example.com',
-                          autofocus: true,
+                          // On a phone the keyboard would cover the rest.
+                          autofocus: !context.isTouch,
                           keyboardType: TextInputType.url,
                         ),
                         if (insecure)

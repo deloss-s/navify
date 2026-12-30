@@ -154,7 +154,9 @@ class PlaylistView extends ConsumerWidget {
                 child: Notice(
                   icon: Icons.queue_music_rounded,
                   text: 'This playlist is empty',
-                  detail: editable
+                  detail: editable && context.isTouch
+                      ? 'Hold a song and choose Add to playlist.'
+                      : editable
                       ? 'Drag songs onto it, or right-click a song and choose '
                             'Add to playlist.'
                       : null,
@@ -209,10 +211,12 @@ class LikedView extends ConsumerWidget {
           onRemove: (downloads) => downloads.removeLiked(),
         ),
       ],
-      empty: const Notice(
+      empty: Notice(
         icon: Icons.favorite_border_rounded,
         text: 'Songs you like will appear here',
-        detail: 'Press the heart next to a song.',
+        detail: context.isTouch
+            ? 'Hold a song and choose Like.'
+            : 'Press the heart next to a song.',
       ),
     ),
   );
@@ -229,7 +233,7 @@ class DownloadsView extends ConsumerWidget {
     final downloads = ref.watch(downloadsProvider);
     return _SongsPage(
       storageKey: storageKey,
-      kind: 'On this computer',
+      kind: 'On this ${context.device}',
       title: 'Downloaded',
       art: const SpecialCover(Icons.download_rounded, radius: 8),
       color: accentShade(context.accent),

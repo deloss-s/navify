@@ -322,7 +322,7 @@ void main() {
     await tester.tap(find.byTooltip('Download'));
     await work();
     expect(app.services.downloads.readyCount, 3);
-    expect(find.byTooltip('Downloaded. Click to remove'), findsOneWidget);
+    expect(find.byTooltip('Downloaded. Press to remove'), findsOneWidget);
     expect(find.text('Downloaded'), findsOneWidget);
 
     app.server.down = true;
@@ -342,7 +342,7 @@ void main() {
     expect(find.text('Offline'), findsNothing);
     expect(find.text('Clever'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Downloaded. Click to remove'));
+    await tester.tap(find.byTooltip('Downloaded. Press to remove'));
     await settle(tester);
     await tester.tap(find.text('Remove'));
     await work();

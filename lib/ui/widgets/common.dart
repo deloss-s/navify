@@ -431,3 +431,21 @@ Future<bool> confirm(
       ),
     ) ??
     false;
+
+/// Starts dragging a row of a reorderable list at once. The rest of the row
+/// scrolls.
+class DragHandle extends StatelessWidget {
+  const DragHandle(this.index, {super.key});
+
+  final int index;
+
+  @override
+  Widget build(BuildContext context) => ReorderableDragStartListener(
+    index: index,
+    child: const SizedBox(
+      width: 48,
+      height: 48,
+      child: Icon(Icons.drag_handle_rounded, semanticLabel: 'Drag to move'),
+    ),
+  );
+}

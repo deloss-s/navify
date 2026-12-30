@@ -7,6 +7,8 @@ import '../../api/models.dart';
 import '../../state/library.dart';
 import '../../state/session.dart';
 import '../../state/ui_state.dart';
+import '../phone/arrange_songs.dart';
+import '../theme.dart';
 import 'common.dart';
 import 'cover_editor.dart';
 import 'download_button.dart';
@@ -48,6 +50,13 @@ List<PopupMenuEntry<VoidCallback>> playlistActions(
       () => unawaited(editCover(context, playlist)),
     ),
   if (playlist.isEditableBy(ref.read(sessionProvider).username)) ...[
+    // With a mouse, songs are dragged in the playlist itself.
+    if (context.isTouch)
+      menuItem(
+        Icons.swap_vert_rounded,
+        'Arrange songs',
+        () => unawaited(arrangeSongs(context, playlist.id)),
+      ),
     menuItem(
       Icons.edit_outlined,
       'Rename',
@@ -67,7 +76,7 @@ Future<void> _download(WidgetRef ref, String id) {
   // The one in the list has no songs.
   return attempt(
     () async => downloads.keepPlaylist(await fetch.playlist(id)),
-    'Downloading',
+    downloadMessage(downloads),
   );
 }
 
