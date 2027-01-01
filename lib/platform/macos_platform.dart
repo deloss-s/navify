@@ -42,6 +42,9 @@ class MacosPlatform implements PlatformServices {
   bool get isTouch => false;
 
   @override
+  bool get isTv => false;
+
+  @override
   double get windowButtonsWidth => 84;
 
   @override

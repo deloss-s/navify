@@ -16,10 +16,13 @@ import 'side_panel.dart';
 import 'sidebar.dart';
 import 'theme.dart';
 import 'top_bar.dart';
+import 'tv/tv_library.dart';
+import 'tv/tv_shell.dart';
 
 /// Everything after signing in. In a wide window the library, the page and the
 /// queue are side by side, with the player below. A narrow one gets the
-/// [CompactShell]. Folding a phone switches between the two on the same page.
+/// [CompactShell], a TV the [TvShell]. Folding a phone switches between the
+/// first two on the same page.
 class Shell extends ConsumerWidget {
   const Shell({super.key});
 
@@ -43,6 +46,7 @@ class Shell extends ConsumerWidget {
     );
     if (playlists) ref.listen(playlistsProvider, (_, _) {});
     if (liked) ref.listen(starredProvider, (_, _) {});
+    if (context.isTv) return const TvShell();
     if (!context.isTouch) return _wide(context, ref, settings);
     final history = ref.watch(historyProvider);
     final compact = context.isCompact;
@@ -179,6 +183,7 @@ class CurrentPage extends ConsumerWidget {
     return KeyedSubtree(
       key: ValueKey(key),
       child: switch (history.page) {
+        LibraryPage() when context.isTv => TvLibraryView(storageKey: key),
         HomePage() || LibraryPage() => HomeView(storageKey: key),
         SearchPage() => SearchView(storageKey: key),
         SettingsPage() => const SettingsView(),

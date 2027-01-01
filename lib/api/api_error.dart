@@ -1,6 +1,9 @@
 enum ApiErrorKind {
   unreachable,
   certificate,
+
+  /// The server answers `https://` without encryption.
+  noHttps,
   badCredentials,
   notNavidrome,
   forbidden,
@@ -28,13 +31,18 @@ class ApiError implements Exception {
 
   /// Whether trying the same request again may help.
   bool get isNetwork =>
-      kind == ApiErrorKind.unreachable || kind == ApiErrorKind.certificate;
+      kind == ApiErrorKind.unreachable ||
+      kind == ApiErrorKind.certificate ||
+      kind == ApiErrorKind.noHttps;
 
   String get message => switch (kind) {
     ApiErrorKind.unreachable =>
       'Cannot reach the server. Check the address and your connection.',
     ApiErrorKind.certificate =>
       "The server's certificate is not valid, so the connection is not safe.",
+    ApiErrorKind.noHttps =>
+      'This server does not use HTTPS. If that is right, start the address '
+          'with http://',
     ApiErrorKind.badCredentials => 'Wrong username or password.',
     ApiErrorKind.notNavidrome =>
       'There is no Navidrome server at this address.',

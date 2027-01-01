@@ -165,11 +165,13 @@ class HistoryNotifier extends Notifier<History> {
     state = History(kept, kept.length - 1);
   }
 
-  /// Goes to a tab of the narrow layout. From there the way back leads home
-  /// and then out of the app. Tabs keep their scroll positions.
+  /// Goes to a tab of the narrow layout, or an entry of the menu on a TV. From
+  /// there the way back leads home and then out of the app. Tabs keep their
+  /// scroll positions.
   void openTab(AppPage page) => state = switch (page) {
     HomePage() => const History([(0, HomePage())], 0),
     SearchPage() => const History([(0, HomePage()), (-1, SearchPage())], 1),
+    SettingsPage() => const History([(0, HomePage()), (-3, SettingsPage())], 1),
     _ => History([(0, const HomePage()), (-2, page)], 1),
   };
 

@@ -7,8 +7,12 @@
   <img src="docs/screenshots/phone-library.png" width="260" alt="The library on a phone">
   <img src="docs/screenshots/phone-player.png" width="260" alt="The player on a phone">
 </p>
+<p align="center">
+  <img src="docs/screenshots/tv-home.png" width="395" alt="The home page on a TV">
+  <img src="docs/screenshots/tv-player.png" width="395" alt="The player with lyrics on a TV">
+</p>
 
-It plays your albums, playlists and genres without gaps, keeps a queue you can rearrange, shows synced lyrics and reports listens back to Navidrome. It runs on macOS, Windows and Android, including foldable phones.
+It plays your albums, playlists and genres without gaps, keeps a queue you can rearrange, shows synced lyrics and reports listens back to Navidrome. It runs on macOS, Windows, Android phones, including foldable ones, and Android TV.
 
 ## Install on macOS
 
@@ -30,13 +34,28 @@ Closing the window quits Navify. To let the music go on, choose **Keep in the tr
 
 ## Install on Android
 
-You need Android 8 or newer on a 64-bit (arm64) phone.
+You need a phone with Android 8 or newer.
 
 1. Copy `installers/Navify-<version>-Android.apk` to the phone and open it.
 2. Android asks whether the app that opened the file may install unknown apps. Allow it, go back and install. Play Protect may warn that it does not know the developer: choose to install anyway.
 3. On a Samsung phone, go to Settings → Battery → Background usage limits → **Never sleeping apps** and add Navify. Without it the system may stop music after a while with the screen off. The names differ a little between versions.
 
 Updates install over the old version and keep everything, as long as they are signed with the same key. See [Build for Android](#build-for-android).
+
+## Install on Android TV
+
+You need Android TV or Google TV with Android 8 or newer. The file is the same as for phones, `Navify-<version>-Android.apk`, and works on 32-bit TVs too.
+
+1. Copy the file to a USB stick and open it on the TV with a file manager.
+2. The TV asks whether the file manager may install unknown apps. Allow it in the settings it opens, go back and install.
+3. Navify is among the apps on the home screen. If it is not there, look in Settings → Apps.
+
+From a computer in the same network it also works with `adb`, once USB or wireless debugging is on in the developer options of the TV:
+
+```sh
+adb connect <address of the TV>
+adb install -r installers/Navify-<version>-Android.apk
+```
 
 ## On a phone
 
@@ -46,11 +65,21 @@ Updates install over the old version and keep everything, as long as they are si
 - **Arrange songs** in the menu of your playlist changes their order.
 - Mobile data has its own quality in Settings. Downloads wait for Wi-Fi unless you allow them there.
 
+## On a TV
+
+Everything works with the arrows, OK and Back.
+
+- Left at the edge of a page opens the menu: search, home, library, settings and what is playing now.
+- OK on a song plays it and opens the player. Hold OK for the menu of the song. On an album or a playlist, holding OK plays it at once.
+- In the player, go up to the progress bar and press left or right to move by 10 seconds. Hold to go faster.
+- Back closes the player and the music goes on. It also goes on behind other apps, where the play, pause and skip buttons of the remote keep working.
+- When typing, Back closes the keyboard, and then the arrows lead to the next field.
+
 ## Connect
 
 Enter the address of your server, for example `https://music.example.com`, and your Navidrome username and password. The password is kept in the macOS Keychain, in the Windows Credential Manager, or on Android encrypted with a key from the Android Keystore.
 
-- An `http://` address works, but then others in the same network can listen in. Navify warns about it.
+- An `http://` address works, but then others in the same network can listen in. Navify warns about it. Type `http://` yourself: without it Navify uses HTTPS.
 - After an update macOS may ask whether Navify can use its Keychain item. Choose **Always Allow**.
 - A certificate from your own authority works once you add the authority to the Keychain and mark it as trusted, then restart Navify. On Windows, install it into **Trusted Root Certification Authorities**. On Android, install it as a CA certificate in the security settings.
 
@@ -184,7 +213,7 @@ Then build:
 scripts/build_android.sh
 ```
 
-The result is `installers/Navify-<version>-Android.apk`.
+The result is `installers/Navify-<version>-Android.apk`, one file for phones and TVs. It holds the 64-bit and the 32-bit version.
 
 It is signed with `android/release.jks`, and `android/keystore.properties` holds the password. Neither is in git. The very first time there is no key, and this makes one:
 
@@ -207,6 +236,8 @@ Forgejo and this Mac keep only the latest release, GitHub keeps all of them.
 
 - The Android version has been tested on an emulator of a foldable phone with Android 16, not on a real phone. An hour of music with the screen off, Bluetooth headphones and Android 17 have not been tried.
 - The Windows version has been tested in Wine on a Mac, not on a real PC with Windows 10 or 11. Installing, updating, signing in, playing, the tray and removing worked there. The media panel of Windows, media keys and drawing with a real graphics card could not be tried.
+- The TV version has been tested on an emulator of Google TV with Android 14, not on a real TV. The emulator is 64-bit, so **the 32-bit version that many TVs need has been built but never run**.
+- On a TV, playlists and the songs in them cannot be put into another order. Do that on a computer or a phone.
 - After a cold start, headphone buttons work once something has been played in Navify.
 - Android 15 and newer allow about six hours of downloading a day in the background. The rest continues when Navify is open.
 - On a phone, songs are chosen one at a time.
@@ -218,12 +249,13 @@ Forgejo and this Mac keep only the latest release, GitHub keeps all of them.
 |---|---|
 | `Cannot reach the server` | Check the address, and whether it opens in a browser on this Mac |
 | `The server's certificate is not valid` | See [Connect](#connect) about your own authority. Navify never skips this check |
+| `This server does not use HTTPS` | If your server really has none, type the address with `http://` |
 | `There is no Navidrome server at this address` | The address leads to another site. If Navidrome runs under a path, include it |
 | `This version of Navidrome cannot do that` | Covers of playlists need a newer server. Update it |
 | `Offline` in the top bar | Navify keeps trying by itself. Click it to try at once |
 | A song does not play in a lower quality | The server needs ffmpeg to convert it. Choose Original in Settings |
 | `Windows protected your PC` | See [Install on Windows](#install-on-windows) |
-| `App not installed` on the phone | The installed version is signed with another key. Remove it first; its downloads and settings go with it |
+| `App not installed` on the phone or TV | The installed version is signed with another key. Remove it first; its downloads and settings go with it |
 | Music stops with the screen off | See step 3 of [Install on Android](#install-on-android) |
 | `There is no signing key` | See [Build for Android](#build-for-android) |
 | `Xcode not installed` | `flutter build macos` and `flutter run` need the full Xcode. Use `scripts/build_macos.sh` |

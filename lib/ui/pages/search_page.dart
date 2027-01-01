@@ -9,6 +9,7 @@ import '../../state/session.dart';
 import '../../state/ui_state.dart';
 import '../theme.dart';
 import '../top_bar.dart';
+import '../tv/tv_search_field.dart';
 import '../widgets/common.dart';
 import '../widgets/cover.dart';
 import '../widgets/media_card.dart';
@@ -30,7 +31,14 @@ class _SearchViewState extends ConsumerState<SearchView> {
   (String, SearchResults)? _shown;
 
   @override
-  Widget build(BuildContext context) => !context.isCompact
+  Widget build(BuildContext context) => context.isTv
+      ? Column(
+          children: [
+            const TvSearchField(),
+            Expanded(child: _found(context)),
+          ],
+        )
+      : !context.isCompact
       ? _found(context)
       : Column(
           children: [
@@ -93,7 +101,7 @@ class _SearchViewState extends ConsumerState<SearchView> {
         if (results.songs.isNotEmpty) ...[
           const SliverToBoxAdapter(child: SectionTitle('Songs')),
           SliverPadding(
-            padding: tablePadding,
+            padding: tablePadding(context),
             sliver: TrackTable(songs: results.songs, source: 'Search: $query'),
           ),
         ],

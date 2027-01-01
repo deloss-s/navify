@@ -17,10 +17,12 @@ import 'package:navify/ui/app.dart';
 import 'fakes.dart';
 
 class FakePlatform implements PlatformServices, SecretStore {
-  FakePlatform(this.root, {this.isTouch = false});
+  FakePlatform(this.root, {this.isTouch = false, this.isTv = false});
 
   @override
   final bool isTouch;
+  @override
+  final bool isTv;
   @override
   final ValueNotifier<bool> mobileData = ValueNotifier(false);
   final networks = StreamController<void>.broadcast();
@@ -83,6 +85,9 @@ class FakePlatform implements PlatformServices, SecretStore {
 /// A server in memory that knows enough for the screens.
 class FakeServer {
   bool down = false;
+
+  /// The text of every song, without times.
+  List<String> lyrics = const [];
   String password = 'secret';
   final calls = <(String, Map<String, List<String>>)>[];
 
@@ -170,6 +175,10 @@ class FakeServer {
                   'name': 'formPost',
                   'versions': [1],
                 },
+                {
+                  'name': 'songLyrics',
+                  'versions': [1],
+                },
               ],
             },
             'getAlbumList2' => {
@@ -199,6 +208,19 @@ class FakeServer {
                 'album': [_album],
               },
             },
+            'getLyricsBySongId' => {
+              'lyricsList': {
+                'structuredLyrics': [
+                  if (lyrics.isNotEmpty)
+                    {
+                      'synced': false,
+                      'line': [
+                        for (final line in lyrics) {'value': line},
+                      ],
+                    },
+                ],
+              },
+            },
             'getStarred2' => {'starred2': <String, Object?>{}},
             _ => {},
           };
@@ -224,9 +246,9 @@ class FakeServer {
 
 /// Everything around the app, without a server, a system or sound.
 class FakeApp {
-  FakeApp({bool signedIn = true, bool touch = false})
+  FakeApp({bool signedIn = true, bool touch = false, bool tv = false})
     : root = Directory.systemTemp.createTempSync('navify') {
-    platform = FakePlatform(root, isTouch: touch);
+    platform = FakePlatform(root, isTouch: touch, isTv: tv);
     engine = FakeEngine();
     services = AppServices.create(platform, engine);
     widget = ProviderScope(

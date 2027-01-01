@@ -450,8 +450,10 @@ class SubsonicClient {
       return await work();
     } on FileSystemException {
       rethrow; // Not the network.
-    } on TlsException {
-      throw const ApiError(ApiErrorKind.certificate);
+    } on TlsException catch (error) {
+      // This is what BoringSSL calls an answer that is not encrypted.
+      final plain = '$error'.contains('WRONG_VERSION_NUMBER');
+      throw ApiError(plain ? ApiErrorKind.noHttps : ApiErrorKind.certificate);
     } on http.RequestAbortedException {
       throw const ApiError(ApiErrorKind.cancelled);
     } on http.ClientException {

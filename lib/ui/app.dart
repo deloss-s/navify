@@ -14,6 +14,7 @@ import 'format.dart';
 import 'login_screen.dart';
 import 'shell.dart';
 import 'theme.dart';
+import 'tv/remote.dart';
 import 'widgets/common.dart';
 
 /// The root widget. Also the one place that handles shortcuts and the menu.
@@ -62,6 +63,11 @@ class _NavifyAppState extends ConsumerState<NavifyApp> {
       onPause: () => unawaited(_save()),
     );
     FocusManager.instance.addListener(_onFocus);
+    if (_services.platform.isTv) {
+      // What is in focus is visible before the first press too.
+      FocusManager.instance.highlightStrategy =
+          FocusHighlightStrategy.alwaysTraditional;
+    }
     _updateMenu();
     ref.listenManual(
       settingsProvider.select((s) => s.closeToTray),
@@ -154,7 +160,42 @@ class _NavifyAppState extends ConsumerState<NavifyApp> {
     }
   }
 
+  /// The buttons of a remote control.
+  KeyEventResult _onRemote(KeyEvent event) {
+    // A button that is held was meant for what was there when it went down.
+    if (event is KeyRepeatEvent && isOk(event.logicalKey)) {
+      return KeyEventResult.handled;
+    }
+    if (_typing && onKeyInTextField(event) == KeyEventResult.handled) {
+      return KeyEventResult.handled;
+    }
+    final player = _services.player;
+    final action = switch (event.logicalKey) {
+      LogicalKeyboardKey.mediaPlayPause => player.togglePlay,
+      LogicalKeyboardKey.mediaPlay => player.play,
+      LogicalKeyboardKey.mediaPause ||
+      LogicalKeyboardKey.mediaStop => player.pause,
+      LogicalKeyboardKey.mediaTrackNext => player.next,
+      LogicalKeyboardKey.mediaTrackPrevious => player.previous,
+      LogicalKeyboardKey.mediaFastForward => () => _skip(_skipStep),
+      LogicalKeyboardKey.mediaRewind => () => _skip(-_skipStep),
+      _ => null,
+    };
+    if (action == null || player.current == null) return KeyEventResult.ignored;
+    if (event is KeyDownEvent) unawaited(action());
+    return KeyEventResult.handled;
+  }
+
+  static const _skipStep = Duration(seconds: 10);
+
+  Future<void> _skip(Duration step) =>
+      _services.player.seek(_services.player.position.value + step);
+
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    if (_services.platform.isTv) {
+      final result = _onRemote(event);
+      if (result == KeyEventResult.handled) return result;
+    }
     if (event is! KeyDownEvent || !ref.read(sessionProvider).signedIn) {
       return KeyEventResult.ignored;
     }
@@ -193,13 +234,18 @@ class _NavifyAppState extends ConsumerState<NavifyApp> {
       theme: buildTheme(
         Color(ref.watch(settingsProvider.select((s) => s.accent))),
         touch: _services.platform.isTouch,
+        tv: _services.platform.isTv,
       ),
       scaffoldMessengerKey: messengerKey,
       builder: (context, child) => Focus(
         canRequestFocus: false,
         skipTraversal: true,
         onKeyEvent: _onKey,
-        child: _services.platform.isTouch ? _onPhone(child!) : child!,
+        child: _services.platform.isTv
+            ? RemoteControl(child: child!)
+            : _services.platform.isTouch
+            ? _onPhone(child!)
+            : child!,
       ),
       home: signedIn ? const Shell() : const LoginScreen(),
     );

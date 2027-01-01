@@ -95,6 +95,7 @@ class _CoverEditorState extends ConsumerState<CoverEditor> {
         ),
         const SizedBox(height: 12),
         TextButton.icon(
+          autofocus: context.isTv,
           onPressed: () => setState(() {
             _style = _any(CoverStyle.values);
             _palette = _random.nextInt(coverPalettes.length);
@@ -215,14 +216,18 @@ class PillButton extends StatelessWidget {
     ),
     backgroundColor: AppColors.raised,
     selectedColor: context.accent,
-    side: BorderSide.none,
+    side: WidgetStateBorderSide.resolveWith(
+      (states) => states.contains(WidgetState.focused)
+          ? const BorderSide(color: AppColors.text, width: 2)
+          : BorderSide.none,
+    ),
     shape: const StadiumBorder(),
     onSelected: (_) => onSelected(),
   );
 }
 
 /// A round sample of one or several colors.
-class Swatch extends StatelessWidget {
+class Swatch extends StatefulWidget {
   const Swatch({
     super.key,
     required this.tooltip,
@@ -237,16 +242,24 @@ class Swatch extends StatelessWidget {
   final VoidCallback onSelected;
 
   @override
+  State<Swatch> createState() => _SwatchState();
+}
+
+class _SwatchState extends State<Swatch> {
+  bool _focused = false;
+
+  @override
   Widget build(BuildContext context) => Tooltip(
-    message: tooltip,
+    message: widget.tooltip,
     child: Semantics(
       button: true,
-      selected: selected,
-      label: tooltip,
+      selected: widget.selected,
+      label: widget.tooltip,
       child: InkWell(
-        onTap: onSelected,
+        onTap: widget.onSelected,
         customBorder: const CircleBorder(),
         focusColor: AppColors.selected,
+        onFocusChange: (focused) => setState(() => _focused = focused),
         child: Container(
           width: 34,
           height: 34,
@@ -255,14 +268,18 @@ class Swatch extends StatelessWidget {
             shape: BoxShape.circle,
             border: Border.all(
               width: 2,
-              color: selected ? AppColors.text : Colors.transparent,
+              color: _focused
+                  ? context.accent
+                  : widget.selected
+                  ? AppColors.text
+                  : Colors.transparent,
             ),
           ),
           child: ClipOval(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (final color in colors)
+                for (final color in widget.colors)
                   Expanded(child: ColoredBox(color: color)),
               ],
             ),

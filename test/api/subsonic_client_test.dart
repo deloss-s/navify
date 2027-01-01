@@ -107,6 +107,24 @@ void main() {
       );
     });
 
+    test('say when the server has no HTTPS', () async {
+      // Navidrome answers in plain text.
+      final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(server.close);
+      server.listen((socket) {
+        socket.write('HTTP/1.0 400 Bad Request\r\n\r\n');
+        socket.listen((_) {}, onError: (_) {}, onDone: socket.destroy);
+      });
+      final api = SubsonicClient(
+        ServerConfig(
+          url: Uri.parse('https://localhost:${server.port}'),
+          username: 'user',
+          password: 'secret',
+        ),
+      );
+      await expectLater(api.ping(), fails(ApiErrorKind.noHttps));
+    });
+
     test('never show the token', () async {
       final api = client(
         (request) => throw http.ClientException('no route', request.url),

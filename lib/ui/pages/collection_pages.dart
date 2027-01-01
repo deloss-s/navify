@@ -79,7 +79,7 @@ class AlbumView extends ConsumerWidget {
           ),
         ),
         SliverPadding(
-          padding: tablePadding,
+          padding: tablePadding(context),
           sliver: TrackTable(
             songs: album.songs,
             source: album.name,
@@ -154,7 +154,9 @@ class PlaylistView extends ConsumerWidget {
                 child: Notice(
                   icon: Icons.queue_music_rounded,
                   text: 'This playlist is empty',
-                  detail: editable && context.isTouch
+                  detail: editable && context.isTv
+                      ? 'Hold OK on a song and choose Add to playlist.'
+                      : editable && context.isTouch
                       ? 'Hold a song and choose Add to playlist.'
                       : editable
                       ? 'Drag songs onto it, or right-click a song and choose '
@@ -163,7 +165,7 @@ class PlaylistView extends ConsumerWidget {
                 ),
               ),
             SliverPadding(
-              padding: tablePadding,
+              padding: tablePadding(context),
               sliver: TrackTable(
                 songs: playlist.songs,
                 source: playlist.name,
@@ -214,7 +216,9 @@ class LikedView extends ConsumerWidget {
       empty: Notice(
         icon: Icons.favorite_border_rounded,
         text: 'Songs you like will appear here',
-        detail: context.isTouch
+        detail: context.isTv
+            ? 'Hold OK on a song and choose Like.'
+            : context.isTouch
             ? 'Hold a song and choose Like.'
             : 'Press the heart next to a song.',
       ),
@@ -326,7 +330,7 @@ class _SongsPage extends ConsumerWidget {
       ),
       if (songs.isEmpty) SliverToBoxAdapter(child: empty),
       SliverPadding(
-        padding: tablePadding,
+        padding: tablePadding(context),
         sliver: TrackTable(songs: songs, source: title),
       ),
     ],

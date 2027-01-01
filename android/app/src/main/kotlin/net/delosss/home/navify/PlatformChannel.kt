@@ -1,6 +1,7 @@
 package net.delosss.home.navify
 
 import android.content.Context
+import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -78,6 +79,7 @@ class PlatformChannel(private val context: Context, messenger: BinaryMessenger) 
             "version" to info.versionName,
             "authorities" to exportAuthorities(),
             "mobileData" to connectivity.isActiveNetworkMetered,
+            "tv" to context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK),
         )
     }
 

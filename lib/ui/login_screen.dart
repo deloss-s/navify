@@ -91,7 +91,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           Expanded(
             child: Center(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(24, 0, 24, TopBar.height),
+                padding: EdgeInsets.fromLTRB(
+                  24,
+                  0,
+                  24,
+                  context.isTv ? _tvKeyboard : TopBar.height,
+                ),
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 360),
                   child: AutofillGroup(
@@ -209,6 +214,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 }
 
+/// The keyboard of a TV floats over the lower half and does not tell. What is
+/// typed must stay above it.
+const _tvKeyboard = 320.0;
+
 class _Field extends StatelessWidget {
   const _Field({
     required this.label,
@@ -246,6 +255,9 @@ class _Field extends StatelessWidget {
           controller: controller,
           autofocus: autofocus,
           obscureText: obscured,
+          scrollPadding: context.isTv
+              ? const EdgeInsets.only(top: 40, bottom: _tvKeyboard)
+              : const EdgeInsets.all(20),
           autocorrect: false,
           enableSuggestions: false,
           keyboardType: keyboardType,

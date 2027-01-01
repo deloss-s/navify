@@ -148,7 +148,7 @@ class PageHeader extends StatelessWidget {
       return Padding(
         padding: narrow
             ? const EdgeInsets.fromLTRB(16, 16, 16, 8)
-            : const EdgeInsets.fromLTRB(24, 32, 24, 16),
+            : EdgeInsets.fromLTRB(context.gutter, 32, context.gutter, 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -180,6 +180,7 @@ class PageHeader extends StatelessWidget {
 List<Widget> playActions(WidgetRef ref, List<Song> songs, String source) => [
   PlayCircle(
     size: 52,
+    autofocus: ref.context.isTv,
     onPressed: songs.isEmpty
         ? null
         : () => unawaited(
@@ -217,7 +218,8 @@ class SectionTitle extends StatelessWidget {
 }
 
 /// The space around tables of songs.
-const tablePadding = EdgeInsets.symmetric(horizontal: 12);
+EdgeInsets tablePadding(BuildContext context) =>
+    EdgeInsets.symmetric(horizontal: context.isTv ? context.gutter - 12 : 12);
 
 /// A page that is still loading.
 class PageSkeleton extends StatelessWidget {

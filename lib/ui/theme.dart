@@ -73,6 +73,9 @@ extension AccentOf on BuildContext {
   /// Whether the app is used with fingers.
   bool get isTouch => Theme.of(this).extension<_Device>()?.touch ?? false;
 
+  /// Whether the app is used with a remote control.
+  bool get isTv => Theme.of(this).extension<_Device>()?.tv ?? false;
+
   /// Whether there is room for one page only, as on the outer screen of a
   /// foldable phone or in a split screen.
   bool get isCompact {
@@ -81,16 +84,25 @@ extension AccentOf on BuildContext {
   }
 
   /// The space at the sides of a page.
-  double get gutter => isCompact ? 16 : 24;
+  double get gutter => isTv
+      ? 36
+      : isCompact
+      ? 16
+      : 24;
 
   /// What to call the thing the app runs on.
-  String get device => isTouch ? 'phone' : 'computer';
+  String get device => isTv
+      ? 'TV'
+      : isTouch
+      ? 'phone'
+      : 'computer';
 }
 
 class _Device extends ThemeExtension<_Device> {
-  const _Device({required this.touch});
+  const _Device({required this.touch, required this.tv});
 
   final bool touch;
+  final bool tv;
 
   @override
   _Device copyWith() => this;
@@ -99,7 +111,7 @@ class _Device extends ThemeExtension<_Device> {
   _Device lerp(_Device? other, double t) => this;
 }
 
-ThemeData buildTheme(Color accent, {bool touch = false}) {
+ThemeData buildTheme(Color accent, {bool touch = false, bool tv = false}) {
   final onAccent = onColor(accent);
   final focusRing = _focusRing(accent);
   final scheme = ColorScheme.dark(
@@ -122,7 +134,8 @@ ThemeData buildTheme(Color accent, {bool touch = false}) {
     splashFactory: NoSplash.splashFactory,
     visualDensity: touch ? VisualDensity.standard : VisualDensity.compact,
     materialTapTargetSize: touch ? MaterialTapTargetSize.padded : null,
-    extensions: [_Device(touch: touch)],
+    extensions: [_Device(touch: touch, tv: tv)],
+    focusColor: tv ? const Color(0x33FFFFFF) : null,
   );
   RoundedRectangleBorder rounded(double radius) =>
       RoundedRectangleBorder(borderRadius: BorderRadius.circular(radius));
@@ -168,7 +181,13 @@ ThemeData buildTheme(Color accent, {bool touch = false}) {
     iconTheme: const IconThemeData(color: AppColors.textMuted, size: 20),
     iconButtonTheme: IconButtonThemeData(
       style: ButtonStyle(
-        iconSize: WidgetStatePropertyAll(touch ? 24 : 20),
+        iconSize: WidgetStatePropertyAll(
+          tv
+              ? 26
+              : touch
+              ? 24
+              : 20,
+        ),
         foregroundColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.disabled)) {
             return AppColors.textMuted.withValues(alpha: 0.35);
@@ -178,6 +197,13 @@ ThemeData buildTheme(Color accent, {bool touch = false}) {
               ? AppColors.text
               : AppColors.textMuted;
         }),
+        backgroundColor: tv
+            ? WidgetStateProperty.resolveWith(
+                (states) => states.contains(WidgetState.focused)
+                    ? AppColors.selected
+                    : null,
+              )
+            : null,
         overlayColor: const WidgetStatePropertyAll(Colors.transparent),
         side: focusRing,
       ),
@@ -190,7 +216,17 @@ ThemeData buildTheme(Color accent, {bool touch = false}) {
         padding: const WidgetStatePropertyAll(
           EdgeInsets.symmetric(horizontal: 22, vertical: 14),
         ),
-        side: focusRing,
+        // The accent would not be seen on itself.
+        side: _focusRing(AppColors.text),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: ButtonStyle(
+        side: WidgetStateProperty.resolveWith(
+          (states) =>
+              focusRing.resolve(states) ??
+              const BorderSide(color: AppColors.textMuted),
+        ),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
@@ -264,7 +300,7 @@ ThemeData buildTheme(Color accent, {bool touch = false}) {
       activeTrackColor: AppColors.text,
       inactiveTrackColor: const Color(0x33FFFFFF),
       thumbColor: AppColors.text,
-      overlayColor: AppColors.hover,
+      overlayColor: tv ? accent.withValues(alpha: 0.5) : AppColors.hover,
       overlayShape: const RoundSliderOverlayShape(overlayRadius: 12),
       thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
       trackShape: const RoundedRectSliderTrackShape(),

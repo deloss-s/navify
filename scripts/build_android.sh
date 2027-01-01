@@ -1,5 +1,7 @@
 #!/bin/sh
-# Builds installers/Navify-<version>-Android.apk for arm64 phones.
+# Builds installers/Navify-<version>-Android.apk for phones and TVs.
+# Phones are arm64. Many TVs, those with a 64-bit processor too, run 32-bit
+# Android, so both are in the one APK.
 #
 # With TARGET=tool/dev_main.dart it builds a separate app for the emulator,
 # which leaves the real one alone, into build/android_dev/.
@@ -11,13 +13,14 @@ export ANDROID_HOME="${ANDROID_HOME:-/opt/homebrew/share/android-commandlinetool
 export LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 CI=true
 
 name=Navify
+abis=android-arm,android-arm64
 full_version=$(sed -n 's/^version: *//p' pubspec.yaml)
 version=${full_version%+*}
 built=build/app/outputs/flutter-apk/app-release.apk
 
 if [ -n "${TARGET:-}" ]; then
   NAVIFY_ID_SUFFIX=.dev fvm flutter build apk --release \
-    --target-platform android-arm64 --target "$TARGET"
+    --target-platform "${ABIS:-$abis}" --target "$TARGET"
   mkdir -p build/android_dev
   cp "$built" "build/android_dev/$name.apk"
   echo "build/android_dev/$name.apk"
@@ -56,7 +59,7 @@ TEXT
   echo "Keep a copy of both outside this folder."
 fi
 
-fvm flutter build apk --release --target-platform android-arm64
+fvm flutter build apk --release --target-platform "$abis"
 
 signer=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner
 "$signer" verify --print-certs "$built" | grep -q "CN=$name" || {

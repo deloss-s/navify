@@ -250,6 +250,7 @@ class PlayCircle extends StatelessWidget {
     this.playing = false,
     this.color,
     this.label = 'Play',
+    this.autofocus = false,
   });
 
   final VoidCallback? onPressed;
@@ -259,12 +260,26 @@ class PlayCircle extends StatelessWidget {
   /// The accent when null.
   final Color? color;
   final String label;
+  final bool autofocus;
 
   @override
-  Widget build(BuildContext context) => _button(color ?? context.accent);
+  Widget build(BuildContext context) {
+    final color = this.color ?? context.accent;
+    return _button(
+      color,
+      context.isTv
+          // With a gap, to be seen around a button of any color.
+          ? const BorderSide(color: AppColors.text, width: 3, strokeAlign: 3)
+          : BorderSide(
+              color: color == AppColors.text ? context.accent : AppColors.text,
+              width: 2,
+            ),
+    );
+  }
 
-  Widget _button(Color color) => IconButton(
+  Widget _button(Color color, BorderSide ring) => IconButton(
     tooltip: playing ? 'Pause' : label,
+    autofocus: autofocus,
     onPressed: onPressed,
     style: ButtonStyle(
       fixedSize: WidgetStatePropertyAll(Size.square(size)),
@@ -280,9 +295,7 @@ class PlayCircle extends StatelessWidget {
       ),
       foregroundColor: WidgetStatePropertyAll(onColor(color)),
       side: WidgetStateProperty.resolveWith(
-        (states) => states.contains(WidgetState.focused)
-            ? const BorderSide(color: AppColors.text, width: 2)
-            : null,
+        (states) => states.contains(WidgetState.focused) ? ring : null,
       ),
     ),
     icon: Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded),

@@ -1,7 +1,7 @@
 // Draws the app icon: `swift tool/make_icon.swift`.
 //
-// Writes every size macOS and Windows need, and docs/icon.png. Android draws
-// the same bars from android/app/src/main/res/drawable/ic_launcher_*.xml.
+// Writes every size macOS and Windows need, docs/icon.png, and the banner that
+// stands for the app on the home screen of a TV. Phones draw the same bars from android/app/src/main/res/drawable/ic_launcher_*.xml.
 import AppKit
 
 let top = NSColor(red: 0.13, green: 0.13, blue: 0.14, alpha: 1)
@@ -50,6 +50,41 @@ func png(_ size: Int) -> Data {
   bitmap(size).representation(using: .png, properties: [:])!
 }
 
+/// The bars and the name, 16:9, as Android TV wants it.
+func banner(_ width: Int) -> Data {
+  let image = NSBitmapImageRep(
+    bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: width * 9 / 16, bitsPerSample: 8,
+    samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+    bytesPerRow: 0, bitsPerPixel: 0)!
+  NSGraphicsContext.saveGraphicsState()
+  NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: image)
+  let scale = NSAffineTransform()
+  scale.scale(by: CGFloat(width) / 320)
+  scale.concat()
+  NSGradient(colors: [top, bottom])!.draw(in: NSRect(x: 0, y: 0, width: 320, height: 180), angle: -90)
+  let name = NSAttributedString(
+    string: "Navify",
+    attributes: [
+      .font: NSFont(
+        descriptor: NSFontDescriptor(fontAttributes: [
+          .family: "Inter", .traits: [NSFontDescriptor.TraitKey.weight: NSFont.Weight.bold],
+        ]), size: 50)!,
+      .foregroundColor: NSColor.white, .kern: -1.5,
+    ])
+  // The bars are 448 wide and 444 high, from (288, 290).
+  let bars: CGFloat = 0.17
+  let gap: CGFloat = 18
+  let left = (320 - 448 * bars - gap - name.size().width) / 2
+  name.draw(at: NSPoint(x: left + 448 * bars + gap, y: 90 - name.size().height / 2))
+  let move = NSAffineTransform()
+  move.translateX(by: left - 288 * bars, yBy: 90 - 512 * bars)
+  move.scale(by: bars)
+  move.concat()
+  drawBars()
+  NSGraphicsContext.restoreGraphicsState()
+  return image.representation(using: .png, properties: [:])!
+}
+
 func bytes<T: FixedWidthInteger>(_ value: T) -> Data {
   withUnsafeBytes(of: value.littleEndian) { Data($0) }
 }
@@ -86,6 +121,13 @@ func ico(_ images: [NSBitmapImageRep]) -> Data {
   return header + body
 }
 
+CTFontManagerRegisterFontsForURL(
+  URL(fileURLWithPath: "assets/fonts/Inter.ttf") as CFURL, .process, nil)
+for (density, width) in [("xhdpi", 320), ("xxxhdpi", 640)] {
+  let folder = "android/app/src/main/res/drawable-\(density)"
+  try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+  try banner(width).write(to: URL(fileURLWithPath: "\(folder)/banner.png"))
+}
 try png(512).write(to: URL(fileURLWithPath: "docs/icon.png"))
 for size in [16, 32, 64, 128, 256, 512, 1024] {
   let path = "macos/Runner/Assets.xcassets/AppIcon.appiconset/app_icon_\(size).png"

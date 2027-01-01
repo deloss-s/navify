@@ -64,12 +64,12 @@ Future<void> showActions(
   List<PopupMenuEntry<VoidCallback>> items, {
   Widget? header,
 }) async {
-  if (context.isTouch) {
+  if (context.isTouch || context.isTv) {
     final action = await showModalBottomSheet<VoidCallback>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      showDragHandle: true,
+      showDragHandle: context.isTouch,
       constraints: const BoxConstraints(maxWidth: 560),
       builder: (sheet) => SafeArea(
         child: SingleChildScrollView(
@@ -78,12 +78,14 @@ Future<void> showActions(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (context.isTv) const SizedBox(height: 20),
               if (header != null) ...[header, const PopupMenuDivider()],
-              for (final item in items)
+              for (final (i, item) in items.indexed)
                 item is PopupMenuItem<VoidCallback>
                     ? Semantics(
                         button: true,
                         child: InkWell(
+                          autofocus: context.isTv && i == 0,
                           onTap: () => Navigator.pop(sheet, item.value),
                           child: Container(
                             constraints: const BoxConstraints(minHeight: 50),
@@ -122,6 +124,7 @@ Future<void> showSongMenu(
   Offset position,
   List<Song> songs, {
   VoidCallback? onRemove,
+  String removeLabel = 'Remove from this playlist',
   bool canDownload = true,
 }) {
   final downloads = ref.read(downloadsProvider);
@@ -158,11 +161,7 @@ Future<void> showSongMenu(
         () => downloads.removeSongs(songs.map((song) => song.id)),
       ),
     if (onRemove != null)
-      menuItem(
-        Icons.playlist_remove_rounded,
-        'Remove from this playlist',
-        onRemove,
-      ),
+      menuItem(Icons.playlist_remove_rounded, removeLabel, onRemove),
     if (single != null &&
         (single.albumId != null || single.artistId != null)) ...[
       const PopupMenuDivider(),

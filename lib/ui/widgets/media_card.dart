@@ -7,6 +7,7 @@ import '../../api/models.dart';
 import '../../state/library.dart';
 import '../../state/ui_state.dart';
 import '../theme.dart';
+import '../tv/remote.dart';
 import 'common.dart';
 import 'cover.dart';
 
@@ -21,9 +22,14 @@ class MediaCard extends StatefulWidget {
     this.onPlay,
     this.round = false,
     this.icon = Icons.album_rounded,
+    this.art,
   });
 
-  static double width(BuildContext context) => context.isCompact ? 152 : 172;
+  static double width(BuildContext context) => context.isTv
+      ? 164
+      : context.isCompact
+      ? 152
+      : 172;
 
   /// The rest is for the text under the cover.
   static double height(BuildContext context) => width(context) + 64;
@@ -36,6 +42,9 @@ class MediaCard extends StatefulWidget {
   final bool round;
   final IconData icon;
 
+  /// In place of [cover].
+  final Widget? art;
+
   @override
   State<MediaCard> createState() => _MediaCardState();
 }
@@ -45,7 +54,19 @@ class _MediaCardState extends State<MediaCard> {
   bool _focused = false;
 
   @override
-  Widget build(BuildContext context) => Semantics(
+  Widget build(BuildContext context) => context.isTv
+      ? Pressable(
+          onPress: widget.onOpen,
+          onHold: widget.onPlay,
+          builder: (context, {required focused}) => AnimatedScale(
+            scale: focused ? 1.05 : 1,
+            duration: const Duration(milliseconds: 120),
+            child: _card(context, focused: focused),
+          ),
+        )
+      : _withMouse(context);
+
+  Widget _withMouse(BuildContext context) => Semantics(
     button: true,
     child: FocusableActionDetector(
       mouseCursor: SystemMouseCursors.click,
@@ -59,52 +80,60 @@ class _MediaCardState extends State<MediaCard> {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: widget.onOpen,
-        child: Container(
-          padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(
-            color: _hovered || _focused ? AppColors.hover : null,
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(
-              color: _focused ? context.accent : Colors.transparent,
-            ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Stack(
-                children: [
-                  Cover(
-                    widget.cover,
-                    radius: 6,
-                    round: widget.round,
-                    icon: widget.icon,
-                  ),
-                  if (widget.onPlay != null && _hovered && !context.isTouch)
-                    Positioned(
-                      right: 8,
-                      bottom: 8,
-                      child: PlayCircle(size: 42, onPressed: widget.onPlay),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Text(
-                widget.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.titleSmall,
-              ),
-              const SizedBox(height: 3),
-              Text(
-                widget.subtitle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ],
-          ),
-        ),
+        child: _card(context, focused: _focused),
       ),
+    ),
+  );
+
+  Widget _card(BuildContext context, {required bool focused}) => Container(
+    padding: const EdgeInsets.all(10),
+    decoration: BoxDecoration(
+      color: _hovered || focused ? AppColors.hover : null,
+      borderRadius: BorderRadius.circular(8),
+      border: Border.all(
+        color: !focused
+            ? Colors.transparent
+            : context.isTv
+            ? AppColors.text
+            : context.accent,
+        width: context.isTv ? 2 : 1,
+      ),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Stack(
+          children: [
+            widget.art ??
+                Cover(
+                  widget.cover,
+                  radius: 6,
+                  round: widget.round,
+                  icon: widget.icon,
+                ),
+            if (widget.onPlay != null && _hovered && !context.isTouch)
+              Positioned(
+                right: 8,
+                bottom: 8,
+                child: PlayCircle(size: 42, onPressed: widget.onPlay),
+              ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Text(
+          widget.title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
+        const SizedBox(height: 3),
+        Text(
+          widget.subtitle,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ],
     ),
   );
 }
@@ -198,7 +227,8 @@ class _CardRowState extends State<CardRow> {
             padding: EdgeInsets.only(
               left: context.gutter,
               right: 16,
-              bottom: 4,
+              // Cards grow on a TV.
+              bottom: context.isTv ? 10 : 4,
             ),
             child: Row(
               children: [
@@ -208,7 +238,10 @@ class _CardRowState extends State<CardRow> {
                     style: Theme.of(context).textTheme.headlineSmall,
                   ),
                 ),
-                if (cards != null && cards.length > 3 && !context.isTouch) ...[
+                if (cards != null &&
+                    cards.length > 3 &&
+                    !context.isTouch &&
+                    !context.isTv) ...[
                   IconButton(
                     tooltip: 'Scroll left',
                     onPressed: () => _move(-1),
@@ -228,6 +261,8 @@ class _CardRowState extends State<CardRow> {
             child: ListView.builder(
               controller: _scroll,
               scrollDirection: Axis.horizontal,
+              // The frame of the focused card on a TV reaches past the row.
+              clipBehavior: context.isTv ? Clip.none : Clip.hardEdge,
               // The cards have a border of 10 themselves.
               padding: EdgeInsets.symmetric(horizontal: context.gutter - 10),
               itemExtent: MediaCard.width(context),

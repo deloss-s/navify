@@ -41,6 +41,9 @@ class WindowsPlatform implements PlatformServices {
   @override
   bool get isTouch => false;
 
+  @override
+  bool get isTv => false;
+
   /// The window has a title bar of its own, above the app.
   @override
   double get windowButtonsWidth => 8;

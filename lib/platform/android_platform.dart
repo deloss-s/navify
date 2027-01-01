@@ -10,11 +10,14 @@ import 'platform_services.dart';
 /// Android, through android/app/src/main/kotlin/…/PlatformChannel.kt.
 class AndroidPlatform implements PlatformServices {
   AndroidPlatform._(this._start)
-    : _mobileData = ValueNotifier(_start['mobileData'] == true) {
+    : _mobileData = ValueNotifier(
+        _start['tv'] != true && _start['mobileData'] == true,
+      ) {
     _channel.setMethodCallHandler((call) async {
       switch (call.method) {
         case 'mobileData':
-          _mobileData.value = call.arguments == true;
+          // Settings for it are on phones only.
+          _mobileData.value = !isTv && call.arguments == true;
         case 'networkChanged':
           _networkChanges.add(null);
       }
@@ -44,7 +47,10 @@ class AndroidPlatform implements PlatformServices {
   String get version => _start['version'] as String? ?? '';
 
   @override
-  bool get isTouch => true;
+  bool get isTouch => !isTv;
+
+  @override
+  bool get isTv => _start['tv'] == true;
 
   @override
   double get windowButtonsWidth => 0;

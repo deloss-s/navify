@@ -88,6 +88,7 @@ class PlayerController extends ChangeNotifier {
 
   final _position = ValueNotifier(Duration.zero);
   final _errors = StreamController<String>.broadcast();
+  final _started = StreamController<void>.broadcast();
 
   bool _playing = false;
   bool _waiting = false;
@@ -132,6 +133,9 @@ class PlayerController extends ChangeNotifier {
   /// Messages for the user.
   Stream<String> get errors => _errors.stream;
 
+  /// Fires when the user has chosen something to play.
+  Stream<void> get started => _started.stream;
+
   // Playback
 
   /// Starts with the song at [index], or with the first that can be played.
@@ -157,6 +161,7 @@ class PlayerController extends ChangeNotifier {
     }
     _queue.load(songs, index: start, source: source);
     _failures = 0;
+    _started.add(null);
     await _openCurrent();
   }
 
@@ -315,6 +320,7 @@ class PlayerController extends ChangeNotifier {
       unawaited(subscription.cancel());
     }
     unawaited(_errors.close());
+    unawaited(_started.close());
     _position.dispose();
     super.dispose();
   }

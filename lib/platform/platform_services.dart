@@ -22,6 +22,10 @@ abstract interface class PlatformServices {
   /// right clicks, and the system's own volume.
   bool get isTouch;
 
+  /// Whether it is a TV, used with a remote control: there is always something
+  /// in focus, and holding OK does what a right click does.
+  bool get isTv;
+
   /// The space that the system's window buttons take in the top left corner.
   double get windowButtonsWidth;
 

@@ -43,6 +43,8 @@ class ArtistView extends ConsumerWidget {
             : await player.playSongs(songs, source: artist.name);
       });
 
+      final reading = Theme.of(context).textTheme.bodyMedium!
+          .copyWith(height: 1.55);
       return TintedPage(
         storageKey: storageKey,
         cover: artist.coverArt,
@@ -61,6 +63,7 @@ class ArtistView extends ConsumerWidget {
               actions: [
                 PlayCircle(
                   size: 52,
+                  autofocus: context.isTv,
                   onPressed: albums.isEmpty
                       ? null
                       : () => playAll(shuffled: false),
@@ -87,7 +90,7 @@ class ArtistView extends ConsumerWidget {
           if (popular.isNotEmpty) ...[
             const SliverToBoxAdapter(child: SectionTitle('Popular')),
             SliverPadding(
-              padding: tablePadding,
+              padding: tablePadding(context),
               sliver: TrackTable(songs: popular, source: artist.name),
             ),
           ],
@@ -119,11 +122,9 @@ class ArtistView extends ConsumerWidget {
                   alignment: Alignment.centerLeft,
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 680),
-                    child: SelectableText(
-                      info.biography,
-                      style: Theme.of(context).textTheme.bodyMedium!
-                          .copyWith(height: 1.55),
-                    ),
+                    child: context.isTv
+                        ? Text(info.biography, style: reading)
+                        : SelectableText(info.biography, style: reading),
                   ),
                 ),
               ),

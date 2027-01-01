@@ -10,6 +10,7 @@ import '../../state/session.dart';
 import '../../state/ui_state.dart';
 import '../format.dart';
 import '../theme.dart';
+import '../tv/tv_song_row.dart';
 import 'common.dart';
 import 'cover.dart';
 import 'download_button.dart';
@@ -137,7 +138,7 @@ class _TrackTableState extends ConsumerState<TrackTable> {
 
   void _menu(int index, Offset position) {
     final targets = _targets(index);
-    if (!context.isTouch && !_selected.contains(index)) {
+    if (!context.isTouch && !context.isTv && !_selected.contains(index)) {
       setState(() => _selected = {index});
     }
     final onRemove = widget.onRemove;
@@ -156,7 +157,11 @@ class _TrackTableState extends ConsumerState<TrackTable> {
   Widget build(BuildContext context) => SliverLayoutBuilder(
     builder: (context, constraints) {
       final wide = constraints.crossAxisExtent > 640;
-      final rowHeight = context.isTouch ? 60.0 : 54.0;
+      final rowHeight = context.isTv
+          ? TvSongRow.height
+          : context.isTouch
+          ? 60.0
+          : 54.0;
       return SliverVariedExtentList.builder(
         itemCount: _rows.length,
         itemExtentBuilder: (index, _) => index >= _rows.length
@@ -175,9 +180,20 @@ class _TrackTableState extends ConsumerState<TrackTable> {
 
   Widget _row(BuildContext context, int index, {required bool wide}) {
     final song = widget.songs[index];
+    final number = widget.album ? song.track ?? index + 1 : index + 1;
+    if (context.isTv) {
+      return TvSongRow(
+        song: song,
+        number: number,
+        showAlbum: wide && !widget.album,
+        showCover: !widget.album,
+        onPress: () => _play(index),
+        onHold: () => _menu(index, Offset.zero),
+      );
+    }
     final row = TrackRow(
       song: song,
-      number: widget.album ? song.track ?? index + 1 : index + 1,
+      number: number,
       showAlbum: wide && !widget.album,
       showCover: !widget.album,
       selected: _selected.contains(index),

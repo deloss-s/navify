@@ -123,6 +123,7 @@ class PlayerControls extends ConsumerWidget {
           size: large ? 64 : 38,
           color: AppColors.text,
           playing: player.isPlaying,
+          autofocus: large && context.isTv,
           onPressed: enabled ? () => unawaited(player.togglePlay()) : null,
         ),
         IconButton(

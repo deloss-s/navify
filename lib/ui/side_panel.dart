@@ -274,7 +274,8 @@ class _LyricsTextState extends ConsumerState<_LyricsText> {
 
   @override
   void dispose() {
-    _position.removeListener(_follow);
+    // Without times it was never asked for, and now it is too late.
+    if (widget.lyrics.synced) _position.removeListener(_follow);
     super.dispose();
   }
 
@@ -330,7 +331,7 @@ class _LyricsTextState extends ConsumerState<_LyricsText> {
                     child: Text(
                       line.text.isEmpty ? '♪' : line.text,
                       style: TextStyle(
-                        fontSize: synced ? 19 : 15,
+                        fontSize: (synced ? 19 : 15) + (context.isTv ? 4 : 0),
                         height: 1.35,
                         fontWeight: synced ? FontWeight.w700 : FontWeight.w400,
                         color: !synced || i == _line

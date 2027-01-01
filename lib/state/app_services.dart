@@ -35,7 +35,7 @@ class AppServices {
       settingsFile.read(),
       defaultCacheMegabytes: platform.defaultCoverCacheMegabytes,
       // On a phone it would cover the page.
-      defaultPanelOpen: !platform.isTouch,
+      defaultPanelOpen: !platform.isTouch && !platform.isTv,
     );
     final mobileData = platform.mobileData.value;
     final covers = CoverCache(

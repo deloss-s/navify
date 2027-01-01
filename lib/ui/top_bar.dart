@@ -99,7 +99,9 @@ class TopBar extends ConsumerWidget {
 
 /// Opens the search page and searches as the user types.
 class SearchField extends ConsumerStatefulWidget {
-  const SearchField({super.key});
+  const SearchField({super.key, this.onSubmitted});
+
+  final VoidCallback? onSubmitted;
 
   @override
   ConsumerState<SearchField> createState() => _SearchFieldState();
@@ -142,6 +144,8 @@ class _SearchFieldState extends ConsumerState<SearchField> {
         controller: _text,
         focusNode: _focus,
         onChanged: _search,
+        textInputAction: TextInputAction.search,
+        onSubmitted: (_) => widget.onSubmitted?.call(),
         style: Theme.of(context).textTheme.bodyMedium,
         textAlignVertical: TextAlignVertical.center,
         decoration: InputDecoration(
@@ -150,7 +154,7 @@ class _SearchFieldState extends ConsumerState<SearchField> {
           prefixIcon: const Icon(Icons.search_rounded, size: 20),
           suffixIcon: ValueListenableBuilder(
             valueListenable: _text,
-            builder: (_, value, _) => value.text.isEmpty
+            builder: (context, value, _) => value.text.isEmpty || context.isTv
                 ? const SizedBox()
                 : IconButton(
                     tooltip: 'Clear',
