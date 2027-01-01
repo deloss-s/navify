@@ -31,8 +31,8 @@ not_in_app=(':!*.md' ':!docs' ':!scripts' ':!test' ':!test_server' ':!tool')
 
 tools() {
   brew_tools fvm fvm python3 python3
-  # The version of Flutter in .fvmrc.
-  fvm install >/dev/null
+  # Given the version, fvm leaves the files of the project alone.
+  fvm install "$(sed -n 's/.*"flutter": "\(.*\)".*/\1/p' .fvmrc)" --skip-pub-get >/dev/null
   case " $* " in *" windows "*)
     brew_tools makensis makensis x86_64-w64-mingw32-g++ mingw-w64
     # Wine, which the script below downloads, is a program for Intel.
