@@ -45,7 +45,7 @@ tools() {
 }
 
 # build/windows_tools stays: 1.5 GB of downloads.
-clean() { rm -rf build/macos_clt build/windows build/app; }
+clean() { remove build/macos_clt build/windows build/app; }
 
 # The steps are in scripts/, which can also build a version for development. They put the file
 # into installers/ themselves.
@@ -110,6 +110,9 @@ signing_key() {
 If there has never been one, make it with  scripts/build_android.sh --new-key
 A phone with Navify signed with another key will not take the update."
 }
+
+# Gradle may still be writing there for a moment after a build.
+remove() { rm -rf "$@" 2>/dev/null || { sleep 3; rm -rf "$@"; } || echo "Not everything could be deleted: $*" >&2; }
 
 # Puts a finished file into installers/.
 publish() { # <built file> <platform>
