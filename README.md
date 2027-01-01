@@ -199,7 +199,9 @@ scripts/build_android.sh --new-key
 1. Raise `version` in `pubspec.yaml`, including the number after `+`. Android refuses an update without that.
 2. Run the tests, commit and push `main`.
 3. Run `scripts/build_macos.sh`, `scripts/build_android.sh` and `scripts/build_windows.sh`.
-4. Create the release `v<version>` with the three files from `installers/`.
+4. `scripts/release.sh "Notes"` publishes the three files from `installers/` as release `v<version>` on both git servers, `origin` (Forgejo) and `origin-gh` (GitHub). It needs `jq` and a signed-in `gh`.
+
+Forgejo keeps only the latest release, GitHub keeps all of them.
 
 ## Known limitations
 
