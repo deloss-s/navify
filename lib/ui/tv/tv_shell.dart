@@ -11,20 +11,17 @@ import '../widgets/cover.dart';
 import 'remote.dart';
 import 'tv_player.dart';
 
-/// Everything after signing in, on a TV: a menu on the left, which grows when
-/// it is in focus, and the page.
+/// Everything after signing in, on a TV: a menu at the top and the page.
 class TvShell extends ConsumerStatefulWidget {
   const TvShell({super.key});
 
-  static const menuWidth = 72.0;
+  static const menuHeight = 68.0;
 
   @override
   ConsumerState<TvShell> createState() => _TvShellState();
 }
 
 class _TvShellState extends ConsumerState<TvShell> {
-  static const _openWidth = 232.0;
-
   final _page = FocusScopeNode(debugLabel: 'Page');
   final _menu = FocusScopeNode(debugLabel: 'Menu');
   final _tabs = {
@@ -38,14 +35,12 @@ class _TvShellState extends ConsumerState<TvShell> {
   /// Whether the page was there before. Then the focus goes where it was, and
   /// not to the start.
   bool _returning = false;
-  bool _menuOpen = false;
   bool _playerOpen = false;
 
   @override
   void initState() {
     super.initState();
     _started = ref.read(playerProvider).started.listen((_) => _openPlayer());
-    _menu.addListener(_onMenu);
     _watchFocus();
   }
 
@@ -58,12 +53,6 @@ class _TvShellState extends ConsumerState<TvShell> {
       node.dispose();
     }
     super.dispose();
-  }
-
-  void _onMenu() {
-    if (_menu.hasFocus != _menuOpen) {
-      setState(() => _menuOpen = _menu.hasFocus);
-    }
   }
 
   Future<void> _openPlayer() async {
@@ -123,11 +112,30 @@ class _TvShellState extends ConsumerState<TvShell> {
 
   bool _onEdge(TraversalDirection direction) {
     if (_menu.hasFocus) {
-      if (direction != TraversalDirection.right) return true;
-      _page.requestFocus();
+      if (direction == TraversalDirection.down) _page.requestFocus();
       return true;
     }
-    if (direction != TraversalDirection.left) return false;
+    // Flutter would look for something above or below.
+    if (direction == TraversalDirection.left ||
+        direction == TraversalDirection.right) {
+      return true;
+    }
+    if (direction != TraversalDirection.up) return false;
+    final focus = FocusManager.instance.primaryFocus;
+    final scroll = focus?.context == null
+        ? null
+        : Scrollable.maybeOf(focus!.context!, axis: Axis.vertical)?.position;
+    if (scroll != null && scroll.pixels > 0) {
+      // Text was scrolled past what is in focus: back to it first.
+      if (focus!.rect.bottom < TvShell.menuHeight) return false;
+      unawaited(
+        scroll.animateTo(
+          0,
+          duration: const Duration(milliseconds: 160),
+          curve: Curves.easeOut,
+        ),
+      );
+    }
     final page = ref.read(historyProvider).page.runtimeType;
     _tabs.entries
         .firstWhere(
@@ -153,30 +161,23 @@ class _TvShellState extends ConsumerState<TvShell> {
         backgroundColor: AppColors.surface,
         body: RemoteEdges(
           onEdge: _onEdge,
-          child: Stack(
+          child: Column(
             children: [
-              Positioned.fill(
-                left: TvShell.menuWidth,
-                child: FocusScope(
-                  node: _page,
-                  autofocus: true,
-                  child: const CurrentPage(),
+              FocusScope(
+                node: _menu,
+                child: _Menu(
+                  page: history.page,
+                  nodes: _tabs,
+                  onPlayer: _openPlayer,
+                  onLeave: _page.requestFocus,
                 ),
               ),
-              AnimatedPositioned(
-                duration: const Duration(milliseconds: 160),
-                curve: Curves.easeOutCubic,
-                left: 0,
-                top: 0,
-                bottom: 0,
-                width: _menuOpen ? _openWidth : TvShell.menuWidth,
-                child: FocusScope(
-                  node: _menu,
-                  child: _Menu(
-                    page: history.page,
-                    nodes: _tabs,
-                    onPlayer: _openPlayer,
-                    onLeave: _page.requestFocus,
+              Expanded(
+                child: ClipRect(
+                  child: FocusScope(
+                    node: _page,
+                    autofocus: true,
+                    child: const CurrentPage(),
                   ),
                 ),
               ),
@@ -216,21 +217,16 @@ class _Menu extends ConsumerWidget {
     final history = ref.read(historyProvider.notifier);
     return Material(
       color: AppColors.background,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 24),
-        child: Column(
+      child: Container(
+        height: TvShell.menuHeight,
+        // The labels are in line with the page.
+        padding: EdgeInsets.symmetric(horizontal: context.gutter - 14),
+        child: Row(
+          spacing: 6,
           children: [
-            if (song != null)
-              _Entry(
-                icon: Cover(song.coverArt, size: 36),
-                label: song.title,
-                detail: 'Now playing',
-                onPress: onPlayer,
-              ),
-            const Spacer(),
             for (final (tab, icon, label) in tabs)
               _Entry(
-                icon: Icon(icon, size: 24),
+                icon: Icon(icon, size: 22),
                 label: label,
                 selected: tab.runtimeType == page.runtimeType,
                 focusNode: nodes[tab],
@@ -243,10 +239,17 @@ class _Menu extends ConsumerWidget {
             const Spacer(),
             if (offline)
               _Entry(
-                icon: const Icon(Icons.cloud_off_rounded, size: 24),
+                icon: const Icon(Icons.cloud_off_rounded, size: 22),
                 label: 'Offline',
                 detail: 'Press to try again',
                 onPress: ref.read(sessionProvider.notifier).refresh,
+              ),
+            if (song != null)
+              _Entry(
+                icon: Cover(song.coverArt, size: 36),
+                label: song.title,
+                detail: 'Now playing',
+                onPress: onPlayer,
               ),
           ],
         ),
@@ -275,68 +278,54 @@ class _Entry extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context).textTheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Pressable(
-        focusNode: focusNode,
-        onPress: onPress,
-        builder: (context, {required focused}) {
-          final color = focused
-              ? AppColors.background
-              : selected
-              ? context.accent
-              : AppColors.textMuted;
-          return Container(
-            height: 52,
-            clipBehavior: Clip.hardEdge,
-            decoration: BoxDecoration(
-              color: focused ? AppColors.text : null,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: LayoutBuilder(
-              builder: (context, constraints) => Row(
-                children: [
-                  SizedBox(
-                    width: 52,
-                    child: Center(
-                      child: IconTheme.merge(
-                        data: IconThemeData(color: color),
-                        child: icon,
-                      ),
-                    ),
-                  ),
-                  // Not while the menu is narrow, or still growing.
-                  Expanded(
-                    child: constraints.maxWidth < 120
-                        ? const SizedBox()
-                        : Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                label,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.titleSmall!.copyWith(color: color),
-                              ),
-                              if (detail != null)
-                                Text(
-                                  detail!,
-                                  maxLines: 1,
-                                  style: theme.bodySmall!.copyWith(
-                                    color: color,
-                                  ),
-                                ),
-                            ],
-                          ),
-                  ),
-                  if (constraints.maxWidth >= 120) const SizedBox(width: 8),
-                ],
+    return Pressable(
+      focusNode: focusNode,
+      onPress: onPress,
+      builder: (context, {required focused}) {
+        final color = focused
+            ? AppColors.background
+            : selected
+            ? context.accent
+            : AppColors.textMuted;
+        return Container(
+          height: 48,
+          padding: EdgeInsets.fromLTRB(detail == null ? 14 : 8, 0, 14, 0),
+          decoration: BoxDecoration(
+            color: focused ? AppColors.text : null,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Row(
+            children: [
+              IconTheme.merge(
+                data: IconThemeData(color: color),
+                child: icon,
               ),
-            ),
-          );
-        },
-      ),
+              const SizedBox(width: 10),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 150),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.titleSmall!.copyWith(color: color),
+                    ),
+                    if (detail != null)
+                      Text(
+                        detail!,
+                        maxLines: 1,
+                        style: theme.bodySmall!.copyWith(color: color),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

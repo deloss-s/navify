@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -31,8 +30,8 @@ Future<void> showTvPlayer(BuildContext context) => Navigator.of(context).push(
   ),
 );
 
-/// What plays, as large as the TV. The queue and the lyrics take the place of
-/// the title.
+/// The player on the left, and the queue or the lyrics on the right, as on the
+/// inner screen of a foldable phone.
 class TvPlayer extends ConsumerStatefulWidget {
   const TvPlayer({super.key});
 
@@ -41,48 +40,69 @@ class TvPlayer extends ConsumerStatefulWidget {
 }
 
 class _TvPlayerState extends ConsumerState<TvPlayer> {
-  final _queueButton = FocusNode(debugLabel: 'Queue button');
+  // A scope for each side, so that the arrows do not wander between them.
+  final _left = FocusScopeNode(debugLabel: 'Player');
+  final _right = FocusScopeNode(debugLabel: 'Queue or lyrics');
   final _lyricsButton = FocusNode(debugLabel: 'Lyrics button');
-  final _inQueue = FocusNode(debugLabel: 'Start of the queue');
-  SidePanel? _panel;
+  final _current = FocusNode(debugLabel: 'The song that plays');
+  final _scroll = ScrollController();
+  SidePanel _panel = SidePanel.queue;
 
   @override
   void dispose() {
-    _queueButton.dispose();
+    _left.dispose();
+    _right.dispose();
     _lyricsButton.dispose();
-    _inQueue.dispose();
+    _current.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
-  FocusNode get _button =>
-      _panel == SidePanel.lyrics ? _lyricsButton : _queueButton;
+  void _show(SidePanel panel) => setState(() => _panel = panel);
 
-  void _toggle(SidePanel panel) {
-    if (_panel == panel) return _closePanel();
-    setState(() => _panel = panel);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _panel == SidePanel.queue) _inQueue.requestFocus();
-    });
-  }
-
-  void _closePanel() {
-    _button.requestFocus();
-    setState(() => _panel = null);
+  /// Goes to the song that plays, at the top of the queue.
+  void _toCurrent() {
+    if (!mounted || _panel != SidePanel.queue) return;
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+    _current.requestFocus();
   }
 
   void _close() {
     if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
   }
 
+  bool _fromLeft(TraversalDirection direction) {
+    if (direction == TraversalDirection.right &&
+        _right.traversalDescendants.isNotEmpty) {
+      if (_right.focusedChild == null && _panel == SidePanel.queue) {
+        _toCurrent();
+      } else {
+        _right.requestFocus();
+      }
+    }
+    // Nothing else is outside.
+    return true;
+  }
+
+  bool _fromRight(TraversalDirection direction) {
+    if (direction == TraversalDirection.left) _left.requestFocus();
+    return true;
+  }
+
   @override
   Widget build(BuildContext context) {
     // "Go to album" and the like lead to a page under this one.
     ref.listen(historyProvider, (_, _) => _close());
-    ref.listen(playerProvider.select((player) => player.current == null), (
+    ref.listen(playerProvider.select((player) => player.currentItem?.uid), (
       _,
-      empty,
+      now,
     ) {
-      if (empty) _close();
+      if (now == null) return _close();
+      // The row in focus may be the one that plays now, and gone from its
+      // place.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _right.hasPrimaryFocus) _toCurrent();
+      });
     });
     final song = ref.watch(playerProvider.select((player) => player.current));
     if (song == null) return const Scaffold();
@@ -90,89 +110,124 @@ class _TvPlayerState extends ConsumerState<TvPlayer> {
     final tint =
         (cover == null ? null : ref.watch(coverColorProvider(cover)).value) ??
         AppColors.raised;
-    return PopScope(
-      canPop: _panel == null,
-      onPopInvokedWithResult: (popped, _) {
-        if (!popped) _closePanel();
-      },
-      child: Scaffold(
-        body: AnimatedContainer(
-          duration: const Duration(milliseconds: 300),
-          padding: const EdgeInsets.fromLTRB(48, 32, 48, 24),
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [tint, AppColors.background],
+    return Scaffold(
+      body: AnimatedContainer(
+        duration: const Duration(milliseconds: 300),
+        padding: const EdgeInsets.fromLTRB(40, 28, 32, 28),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [tint, AppColors.background],
+          ),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: RemoteEdges(
+                onEdge: _fromLeft,
+                child: FocusScope(
+                  node: _left,
+                  autofocus: true,
+                  child: _player(song),
+                ),
+              ),
             ),
-          ),
-          child: Column(
-            children: [
-              Expanded(child: _top(song)),
-              const SizedBox(height: 18),
-              const TvSeekBar(),
-              const SizedBox(height: 8),
-              _buttons(song),
-            ],
-          ),
+            const SizedBox(width: 32),
+            Expanded(
+              child: RemoteEdges(
+                onEdge: _fromRight,
+                child: FocusScope(
+                  node: _right,
+                  child: Material(
+                    color: const Color(0x66000000),
+                    borderRadius: BorderRadius.circular(14),
+                    clipBehavior: Clip.antiAlias,
+                    child: switch (_panel) {
+                      SidePanel.queue => Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        child: _Queue(
+                          current: _current,
+                          scroll: _scroll,
+                          onJump: _toCurrent,
+                        ),
+                      ),
+                      SidePanel.lyrics => Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: _Lyrics(song: song, button: _lyricsButton),
+                      ),
+                    },
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 
-  Widget _top(Song song) => LayoutBuilder(
-    builder: (context, constraints) => Row(
+  Widget _player(Song song) {
+    final theme = Theme.of(context).textTheme;
+    return Column(
       children: [
-        Cover(
-          song.coverArt,
-          size: min(constraints.maxHeight, constraints.maxWidth * 0.4),
-          radius: 10,
-        ),
-        const SizedBox(width: 36),
         Expanded(
-          child: switch (_panel) {
-            null => _Title(song),
-            SidePanel.queue => RemoteEdges(
-              onEdge: (direction) {
-                if (direction != TraversalDirection.left) return false;
-                _queueButton.requestFocus();
-                return true;
-              },
-              child: _Queue(first: _inQueue),
+          child: LayoutBuilder(
+            builder: (context, constraints) => Center(
+              child: Cover(
+                song.coverArt,
+                size: constraints.biggest.shortestSide,
+                radius: 10,
+              ),
             ),
-            SidePanel.lyrics => _Lyrics(song: song, button: _lyricsButton),
-          },
+          ),
         ),
-      ],
-    ),
-  );
-
-  Widget _buttons(Song song) => Row(
-    children: [
-      Expanded(
-        child: Row(
-          children: [LikeButton(song.id, liked: song.starred, size: 26)],
+        const SizedBox(height: 16),
+        Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    song.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.headlineSmall!.copyWith(fontSize: 24),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    song.artist,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.bodyMedium!.copyWith(
+                      fontSize: 16,
+                      color: AppColors.text.withValues(alpha: 0.75),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            LikeButton(song.id, liked: song.starred, size: 26),
+          ],
         ),
-      ),
-      const SizedBox(width: 340, child: PlayerControls(large: true)),
-      Expanded(
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.end,
-          spacing: 8,
+        const SizedBox(height: 10),
+        const TvSeekBar(),
+        const SizedBox(height: 8),
+        const SizedBox(width: 340, child: PlayerControls(large: true)),
+        const SizedBox(height: 6),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             IconButton(
               focusNode: _lyricsButton,
               tooltip: 'Lyrics',
               isSelected: _panel == SidePanel.lyrics,
-              onPressed: () => _toggle(SidePanel.lyrics),
+              onPressed: () => _show(
+                _panel == SidePanel.lyrics ? SidePanel.queue : SidePanel.lyrics,
+              ),
               icon: const Icon(Icons.lyrics_outlined),
-            ),
-            IconButton(
-              focusNode: _queueButton,
-              tooltip: 'Queue',
-              isSelected: _panel == SidePanel.queue,
-              onPressed: () => _toggle(SidePanel.queue),
-              icon: const Icon(Icons.queue_music_rounded),
             ),
             IconButton(
               tooltip: 'More',
@@ -180,57 +235,19 @@ class _TvPlayerState extends ConsumerState<TvPlayer> {
                   unawaited(showSongMenu(context, ref, Offset.zero, [song])),
               icon: const Icon(Icons.more_horiz_rounded),
             ),
+            IconButton(
+              tooltip: 'Queue',
+              isSelected: _panel == SidePanel.queue,
+              onPressed: () {
+                _show(SidePanel.queue);
+                // It is there after this frame.
+                WidgetsBinding.instance.addPostFrameCallback(
+                  (_) => _toCurrent(),
+                );
+              },
+              icon: const Icon(Icons.queue_music_rounded),
+            ),
           ],
-        ),
-      ),
-    ],
-  );
-}
-
-class _Title extends ConsumerWidget {
-  const _Title(this.song);
-
-  final Song song;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context).textTheme;
-    final source = ref.watch(playerProvider.select((player) => player.source));
-    final soft = AppColors.text.withValues(alpha: 0.75);
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (source.isNotEmpty) ...[
-          Text(
-            'Playing from $source',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: theme.bodyMedium!.copyWith(color: soft),
-          ),
-          const SizedBox(height: 14),
-        ],
-        Text(
-          song.title,
-          maxLines: 3,
-          overflow: TextOverflow.ellipsis,
-          style: theme.displaySmall!.copyWith(
-            fontSize: song.title.length < 28 ? 44 : 32,
-          ),
-        ),
-        const SizedBox(height: 12),
-        Text(
-          song.artist,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: theme.headlineSmall,
-        ),
-        const SizedBox(height: 6),
-        Text(
-          song.album,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: theme.bodyMedium!.copyWith(fontSize: 16, color: soft),
         ),
       ],
     );
@@ -238,16 +255,24 @@ class _Title extends ConsumerWidget {
 }
 
 class _Queue extends ConsumerWidget {
-  const _Queue({required this.first});
+  const _Queue({
+    required this.current,
+    required this.scroll,
+    required this.onJump,
+  });
 
   /// The focus of the song that plays.
-  final FocusNode first;
+  final FocusNode current;
+  final ScrollController scroll;
+
+  /// Called once another song of the queue plays.
+  final VoidCallback onJump;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final player = ref.watch(playerProvider);
-    final current = player.currentItem;
-    if (current == null) return const SizedBox();
+    final playing = player.currentItem;
+    if (playing == null) return const SizedBox();
     Widget title(String text) => SliverToBoxAdapter(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 14, 12, 6),
@@ -263,12 +288,15 @@ class _Queue extends ConsumerWidget {
       ),
     );
     Widget row(QueueItem item, {FocusNode? focusNode}) => TvSongRow(
-      key: ValueKey(item.uid),
+      // The first row stays and shows another song.
+      key: focusNode == null ? ValueKey(item.uid) : null,
       focusNode: focusNode,
       song: item.song,
-      onPress: () => unawaited(
-        focusNode == null ? player.jumpTo(item.uid) : player.togglePlay(),
-      ),
+      onPress: () {
+        if (focusNode != null) return unawaited(player.togglePlay());
+        unawaited(player.jumpTo(item.uid));
+        WidgetsBinding.instance.addPostFrameCallback((_) => onJump());
+      },
       onHold: () => unawaited(
         showSongMenu(
           context,
@@ -288,12 +316,13 @@ class _Queue extends ConsumerWidget {
       itemBuilder: (_, index) => row(items[index]),
     );
     return CustomScrollView(
+      controller: scroll,
       slivers: [
         title('Now playing'),
         SliverToBoxAdapter(
           child: SizedBox(
             height: TvSongRow.height,
-            child: row(current, focusNode: first),
+            child: row(playing, focusNode: current),
           ),
         ),
         if (player.manual.isNotEmpty) ...[
@@ -304,6 +333,7 @@ class _Queue extends ConsumerWidget {
           title(player.source.isEmpty ? 'Next' : 'Next from: ${player.source}'),
           list(player.upcoming),
         ],
+        const SliverPadding(padding: EdgeInsets.only(bottom: 12)),
       ],
     );
   }

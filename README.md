@@ -9,7 +9,7 @@
 </p>
 <p align="center">
   <img src="docs/screenshots/tv-home.png" width="395" alt="The home page on a TV">
-  <img src="docs/screenshots/tv-player.png" width="395" alt="The player with lyrics on a TV">
+  <img src="docs/screenshots/tv-player.png" width="395" alt="The player next to the queue on a TV">
 </p>
 
 It plays your albums, playlists and genres without gaps, keeps a queue you can rearrange, shows synced lyrics and reports listens back to Navidrome. It runs on macOS, Windows, Android phones, including foldable ones, and Android TV.
@@ -69,10 +69,11 @@ adb install -r installers/Navify-<version>-Android.apk
 
 Everything works with the arrows, OK and Back.
 
-- Left at the edge of a page opens the menu: search, home, library, settings and what is playing now.
-- OK on a song plays it and opens the player. Hold OK for the menu of the song. On an album or a playlist, holding OK plays it at once.
+- The menu is at the top: search, home, library, settings and what is playing now. Up from the top of a page leads to it.
+- OK on a song plays it and opens the player, with the queue next to it. Right leads into the queue, left back to the buttons. Hold OK for the menu of the song. On an album or a playlist, holding OK plays it at once.
 - In the player, go up to the progress bar and press left or right to move by 10 seconds. Hold to go faster.
 - Back closes the player and the music goes on. It also goes on behind other apps, where the play, pause and skip buttons of the remote keep working.
+- The pencil in the library arranges playlists. Press OK on one, move it up or down, and press OK again. The eye on the right hides it.
 - When typing, Back closes the keyboard, and then the arrows lead to the next field.
 
 ## Connect
@@ -237,7 +238,7 @@ Forgejo and this Mac keep only the latest release, GitHub keeps all of them.
 - The Android version has been tested on an emulator of a foldable phone with Android 16, not on a real phone. An hour of music with the screen off, Bluetooth headphones and Android 17 have not been tried.
 - The Windows version has been tested in Wine on a Mac, not on a real PC with Windows 10 or 11. Installing, updating, signing in, playing, the tray and removing worked there. The media panel of Windows, media keys and drawing with a real graphics card could not be tried.
 - The TV version has been tested on an emulator of Google TV with Android 14, not on a real TV. The emulator is 64-bit, so **the 32-bit version that many TVs need has been built but never run**.
-- On a TV, playlists and the songs in them cannot be put into another order. Do that on a computer or a phone.
+- On a TV, the songs of a playlist cannot be put into another order. Do that on a computer or a phone.
 - After a cold start, headphone buttons work once something has been played in Navify.
 - Android 15 and newer allow about six hours of downloading a day in the background. The rest continues when Navify is open.
 - On a phone, songs are chosen one at a time.

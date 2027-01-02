@@ -40,7 +40,7 @@ class _TvSearchFieldState extends ConsumerState<TvSearchField> {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.fromLTRB(context.gutter, 24, context.gutter, 4),
+    padding: EdgeInsets.fromLTRB(context.gutter, 14, context.gutter, 4),
     child: Align(
       alignment: Alignment.centerLeft,
       child: Pressable(

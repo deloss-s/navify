@@ -47,6 +47,35 @@ enum LibrarySort {
   };
 }
 
+/// How the lists that the app makes itself are called in the settings, next to
+/// the IDs of playlists.
+const likedId = 'liked';
+const downloadedId = 'downloaded';
+
+/// Puts playlists into the user's [order]. Those without a place yet come last,
+/// by name. Liked and downloaded songs come first.
+List<T> inMyOrder<T>(
+  Iterable<T> items,
+  List<String> order, {
+  required String Function(T item) id,
+  required String Function(T item) name,
+}) {
+  final places = {for (final (i, id) in order.indexed) id: i};
+  int place(T item) =>
+      places[id(item)] ??
+      switch (id(item)) {
+        likedId => -2,
+        downloadedId => -1,
+        _ => order.length,
+      };
+  return [...items]..sort((a, b) {
+    final byPlace = place(a).compareTo(place(b));
+    return byPlace != 0
+        ? byPlace
+        : name(a).toLowerCase().compareTo(name(b).toLowerCase());
+  });
+}
+
 /// One line of the library, whatever it is.
 class _Entry {
   const _Entry({
@@ -67,14 +96,14 @@ class _Entry {
     title: 'Liked Songs',
     subtitle: 'Songs you liked',
     page: LikedPage(),
-    special: 'liked',
+    special: likedId,
     icon: Icons.favorite_rounded,
   );
   static const downloaded = _Entry(
     title: 'Downloaded',
     subtitle: 'On this computer',
     page: DownloadsPage(),
-    special: 'downloaded',
+    special: downloadedId,
     icon: Icons.download_rounded,
   );
 
@@ -247,22 +276,13 @@ class _SidebarState extends ConsumerState<Sidebar> {
   static int _byName(_Entry a, _Entry b) =>
       a.title.toLowerCase().compareTo(b.title.toLowerCase());
 
-  /// Playlists without a place yet come last, by name. Liked and downloaded
-  /// songs come first.
-  static List<_Entry> _inMyOrder(List<_Entry> entries, List<String> order) {
-    final places = {for (final (i, id) in order.indexed) id: i};
-    int place(_Entry entry) =>
-        places[entry.id] ??
-        switch (entry.special) {
-          'liked' => -2,
-          'downloaded' => -1,
-          _ => order.length,
-        };
-    return [...entries]..sort((a, b) {
-      final byPlace = place(a).compareTo(place(b));
-      return byPlace != 0 ? byPlace : _byName(a, b);
-    });
-  }
+  static List<_Entry> _inMyOrder(List<_Entry> entries, List<String> order) =>
+      inMyOrder(
+        entries,
+        order,
+        id: (entry) => entry.id,
+        name: (entry) => entry.title,
+      );
 
   /// Every playlist, to be dragged around, shown and hidden.
   Widget _editor(List<_Entry> playlists) {

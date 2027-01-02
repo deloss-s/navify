@@ -2,11 +2,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:navify/data/settings.dart';
 import 'package:navify/state/ui_state.dart';
 import 'package:navify/ui/app.dart';
 import 'package:navify/ui/pages/home_page.dart';
 import 'package:navify/ui/pages/search_page.dart';
 import 'package:navify/ui/pages/settings_page.dart';
+import 'package:navify/ui/player_bar.dart';
+import 'package:navify/ui/tv/tv_arrange.dart';
 import 'package:navify/ui/tv/tv_library.dart';
 import 'package:navify/ui/tv/tv_player.dart';
 import 'package:navify/ui/tv/tv_shell.dart';
@@ -88,6 +91,8 @@ void main() {
   T? focused<T extends Widget>() =>
       primaryFocus?.context?.findAncestorWidgetOfExactType<T>();
 
+  bool inMenu() => primaryFocus?.nearestScope?.debugLabel == 'Menu';
+
   ProviderContainer container(WidgetTester tester) =>
       ProviderScope.containerOf(tester.element(find.byType(NavifyApp)));
 
@@ -104,50 +109,81 @@ void main() {
     await stop(tester);
   });
 
-  testWidgets('the menu opens at the left edge and leads to every page', (
-    tester,
-  ) async {
+  testWidgets('the menu at the top leads to every page', (tester) async {
     await start(tester);
-    expect(find.text('Your Library'), findsNothing);
-    await press(tester, left);
+    // Open from the start.
     expect(find.text('Your Library'), findsOneWidget);
+    final row = tester.getTopLeft(find.text('Your Library')).dy;
+    expect(tester.getTopLeft(find.text('Settings')).dy, row);
+    await press(tester, up);
     // It starts at the page that is open.
-    await press(tester, down);
+    await press(tester, right);
     await press(tester, ok);
     expect(find.byType(TvLibraryView), findsOneWidget);
     expect(focused<TvLibraryView>(), isNotNull);
 
-    await press(tester, left);
-    await press(tester, down);
+    await press(tester, up);
+    await press(tester, right);
     await press(tester, ok);
     expect(find.byType(SettingsView), findsOneWidget);
     expect(focused<SettingsView>(), isNotNull);
 
-    await press(tester, left, 3);
-    await press(tester, up, 3);
+    await press(tester, up);
+    await press(tester, left, 5);
     await press(tester, ok);
     expect(find.byType(SearchView), findsOneWidget);
 
     expect(await back(tester), isTrue);
     expect(find.byType(HomeView), findsOneWidget);
-    // The way down from Home earlier does not matter any more.
-    await press(tester, left);
-    await press(tester, up);
-    await press(tester, ok);
-    expect(find.byType(SearchView), findsOneWidget);
-    expect(await back(tester), isTrue);
     expect(await back(tester), isFalse);
     await stop(tester);
   });
 
-  testWidgets('right leaves the menu for the same place', (tester) async {
+  testWidgets('down leaves the menu for the same place', (tester) async {
     await start(tester);
-    await press(tester, down);
     final place = primaryFocus;
-    await press(tester, left);
+    await press(tester, up);
     expect(primaryFocus, isNot(place));
-    await press(tester, right);
+    await press(tester, down);
     expect(primaryFocus, place);
+    // At the left edge there is nothing.
+    await press(tester, left);
+    expect(primaryFocus, place);
+    await stop(tester);
+  });
+
+  testWidgets('playlists are moved and hidden with the arrows', (tester) async {
+    await start(tester);
+    await open(tester, const LibraryPage());
+    List<String> cards() => [
+      for (final card in tester.widgetList<MediaCard>(find.byType(MediaCard)))
+        card.title,
+    ];
+    expect(cards(), ['Liked Songs', 'Clever', 'Mine']);
+    await tester.tap(find.byTooltip('Arrange playlists'));
+    await settle(tester);
+
+    // Hide the first one.
+    await press(tester, right);
+    await press(tester, ok);
+    expect(find.byTooltip('Show "Liked Songs"'), findsOneWidget);
+    await press(tester, left);
+
+    // Carry the last one up, past the top.
+    await press(tester, down, 2);
+    await press(tester, ok);
+    await press(tester, up, 4);
+    Settings settings() => container(tester).read(settingsProvider);
+    expect(settings().playlistOrder, ['mine', 'liked', 'smart']);
+    // Back puts it down, and only then leaves.
+    await back(tester);
+    expect(find.byType(TvArrange), findsOneWidget);
+    await press(tester, down);
+    expect(settings().playlistOrder, ['mine', 'liked', 'smart']);
+    await back(tester);
+    expect(find.byType(TvArrange), findsNothing);
+    expect(cards(), ['Mine', 'Clever']);
+    expect(settings().hiddenPlaylists, {'liked'});
     await stop(tester);
   });
 
@@ -194,6 +230,9 @@ void main() {
     await press(tester, down);
     await press(tester, right, 2);
     expect(focused<MediaCard>()?.title, 'Mine');
+    // The last one in its row. The buttons above are not meant.
+    await press(tester, right);
+    expect(focused<MediaCard>()?.title, 'Mine');
     await press(tester, ok);
     expect(find.byType(TvSongRow), findsWidgets);
     await back(tester);
@@ -228,14 +267,16 @@ void main() {
     await stop(tester);
   });
 
-  testWidgets('the queue opens in focus, and back closes it first', (
-    tester,
-  ) async {
+  testWidgets('the queue is next to the player', (tester) async {
     await start(tester);
     await hold(tester, ok);
-    // Next, repeat, lyrics, queue.
-    await press(tester, right, 4);
-    await press(tester, ok);
+    expect(find.byType(TvSongRow), findsNWidgets(3));
+    expect(
+      tester.getTopLeft(find.byType(TvSongRow).first).dx,
+      greaterThan(tester.getTopRight(find.byType(TvSeekBar)).dx),
+    );
+    // Next, repeat, and over to the song that plays.
+    await press(tester, right, 3);
     expect(focused<TvSongRow>()?.song.title, 'Song 0');
     await press(tester, down);
     await hold(tester, ok);
@@ -244,11 +285,31 @@ void main() {
     expect(app.services.player.upcoming.single.song.title, 'Song 2');
     expect(focused<TvSongRow>(), isNotNull);
 
-    await back(tester);
-    expect(find.byType(TvSongRow), findsNothing);
-    expect(find.byType(TvPlayer), findsOneWidget);
+    // The song that was chosen is the first one now, and in focus.
+    await press(tester, up, 2);
+    await press(tester, down);
+    await press(tester, ok);
+    expect(app.services.player.current?.title, 'Song 2');
+    expect(focused<TvSongRow>()?.song.title, 'Song 2');
+    // Left leads to where the focus was.
+    await press(tester, left);
+    expect(focused<PlayerControls>(), isNotNull);
+
     await back(tester);
     expect(find.byType(TvPlayer), findsNothing);
+    await stop(tester);
+  });
+
+  testWidgets('the focus stays in the queue when the next song starts', (
+    tester,
+  ) async {
+    await start(tester);
+    await hold(tester, ok);
+    await press(tester, right, 3);
+    await press(tester, down);
+    expect(focused<TvSongRow>()?.song.title, 'Song 1');
+    await press(tester, LogicalKeyboardKey.mediaTrackNext);
+    expect(focused<TvSongRow>(), isNotNull);
     await stop(tester);
   });
 
@@ -256,7 +317,9 @@ void main() {
     await start(tester);
     app.server.lyrics = [for (var i = 0; i < 40; i++) 'Line $i'];
     await hold(tester, ok);
-    await press(tester, right, 3);
+    await press(tester, down);
+    await press(tester, left, 2);
+    expect(focused<IconButton>()?.tooltip, 'Lyrics');
     await press(tester, ok);
     final top = tester.getTopLeft(find.text('Line 0')).dy;
     await press(tester, down, 2);
@@ -266,6 +329,7 @@ void main() {
     expect(focused<IconButton>()?.tooltip, 'Lyrics');
     await press(tester, ok);
     expect(find.text('Line 0'), findsNothing);
+    expect(find.byType(TvSongRow), findsWidgets);
     await stop(tester);
   });
 
@@ -300,10 +364,9 @@ void main() {
     // Without the keyboard, as after the back button.
     await press(tester, down);
     expect(focused<TextField>(), isNull);
-    await press(tester, up, 3);
-    await press(tester, left);
-    expect(find.text('Your Library'), findsOneWidget);
-    await press(tester, right);
+    await press(tester, up, 5);
+    expect(inMenu(), isTrue);
+    await press(tester, down);
     // The best match has a play button inside.
     await press(tester, down);
     await press(tester, right);
@@ -343,8 +406,8 @@ void main() {
   testWidgets('an empty page does not trap the focus', (tester) async {
     await start(tester);
     await open(tester, const GenrePage('None'));
-    await press(tester, left);
-    expect(find.text('Your Library'), findsOneWidget);
+    await press(tester, up);
+    expect(inMenu(), isTrue);
     await stop(tester);
   });
 
@@ -355,12 +418,10 @@ void main() {
     await open(tester, const SettingsPage());
     expect(find.text('Covers on this TV'), findsOneWidget);
     expect(find.text('Quality on mobile data'), findsNothing);
-    // From the lowest button the way left is to the menu, not to the colors.
+    // From the lowest button the way left is not to the colors above.
     await press(tester, down, 12);
-    expect(focused<OutlinedButton>(), isNotNull);
     await press(tester, left, 2);
-    expect(find.text('Your Library'), findsOneWidget);
-    await press(tester, right);
+    expect(focused<OutlinedButton>(), isNotNull);
     await open(tester, const LikedPage());
     expect(find.text('Hold OK on a song and choose Like.'), findsOneWidget);
     await stop(tester);

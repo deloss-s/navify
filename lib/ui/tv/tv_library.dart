@@ -13,6 +13,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/cover_editor.dart';
 import '../widgets/media_card.dart';
+import 'tv_arrange.dart';
 
 /// What the library shows, kept while other pages are open.
 final tvLibraryProvider =
@@ -23,16 +24,10 @@ final tvLibraryProvider =
 class TvLibraryNotifier extends Notifier<(LibraryFilter, LibrarySort)> {
   @override
   (LibraryFilter, LibrarySort) build() =>
-      (LibraryFilter.playlists, LibrarySort.name);
+      (LibraryFilter.playlists, LibrarySort.custom);
 
-  /// The orders that make sense here. Playlists cannot be arranged with a
-  /// remote control.
-  static List<LibrarySort> sorts(LibraryFilter filter) => [
-    for (final sort in LibrarySort.of(filter))
-      if (sort != LibrarySort.custom) sort,
-  ];
-
-  void filter(LibraryFilter filter) => state = (filter, sorts(filter).first);
+  void filter(LibraryFilter filter) =>
+      state = (filter, LibrarySort.of(filter).first);
 
   void sort(LibrarySort sort) => state = (state.$1, sort);
 }
@@ -54,7 +49,7 @@ class TvLibraryView extends ConsumerWidget {
           child: Padding(
             padding: EdgeInsets.fromLTRB(
               context.gutter,
-              28,
+              18,
               context.gutter,
               14,
             ),
@@ -77,13 +72,13 @@ class TvLibraryView extends ConsumerWidget {
                         onSelected: () => library.filter(one),
                       ),
                     const Spacer(),
-                    if (TvLibraryNotifier.sorts(filter).length > 1)
+                    if (LibrarySort.of(filter).length > 1)
                       PopupMenuButton<LibrarySort>(
                         tooltip: 'Sort',
                         initialValue: sort,
                         onSelected: library.sort,
                         itemBuilder: (_) => [
-                          for (final sort in TvLibraryNotifier.sorts(filter))
+                          for (final sort in LibrarySort.of(filter))
                             PopupMenuItem(value: sort, child: Text(sort.label)),
                         ],
                         child: Padding(
@@ -97,12 +92,21 @@ class TvLibraryView extends ConsumerWidget {
                           ),
                         ),
                       ),
-                    if (filter == LibraryFilter.playlists)
+                    if (filter == LibraryFilter.playlists) ...[
+                      IconButton(
+                        tooltip: 'Arrange playlists',
+                        onPressed: () {
+                          library.sort(LibrarySort.custom);
+                          unawaited(arrangePlaylists(context));
+                        },
+                        icon: const Icon(Icons.edit_outlined),
+                      ),
                       IconButton(
                         tooltip: 'New playlist',
                         onPressed: () => unawaited(_create(context, ref)),
                         icon: const Icon(Icons.add_rounded),
                       ),
+                    ],
                   ],
                 ),
               ],
@@ -111,25 +115,27 @@ class TvLibraryView extends ConsumerWidget {
         ),
         switch (filter) {
           LibraryFilter.playlists => _playlists(context, ref, sort),
-          LibraryFilter.albums => _grid(
+          LibraryFilter.albums => _grid<Album>(
             context,
             ref.watch(albumsProvider),
-            sort: (a, b) => switch (sort) {
-              LibrarySort.recent => _newest(a.created, b.created),
-              LibrarySort.artist when a.artist != b.artist => _byText(
-                a.artist,
-                b.artist,
-              ),
-              _ => _byText(a.name, b.name),
-            },
+            arrange: _sorted(
+              (a, b) => switch (sort) {
+                LibrarySort.recent => _newest(a.created, b.created),
+                LibrarySort.artist when a.artist != b.artist => _byText(
+                  a.artist,
+                  b.artist,
+                ),
+                _ => _byText(a.name, b.name),
+              },
+            ),
             card: (album) => albumCard(ref, album),
             onRetry: () => ref.invalidate(albumsProvider),
             empty: 'No albums yet',
           ),
-          LibraryFilter.artists => _grid(
+          LibraryFilter.artists => _grid<Artist>(
             context,
             ref.watch(artistsProvider),
-            sort: (a, b) => _byText(a.name, b.name),
+            arrange: _sorted((a, b) => _byText(a.name, b.name)),
             card: (artist) => artistCard(ref, artist),
             onRetry: () => ref.invalidate(artistsProvider),
             empty: 'No artists yet',
@@ -139,6 +145,9 @@ class TvLibraryView extends ConsumerWidget {
       ],
     );
   }
+
+  static List<T> Function(List<T>) _sorted<T>(int Function(T a, T b) order) =>
+      (items) => [...items]..sort(order);
 
   static int _byText(String a, String b) =>
       a.toLowerCase().compareTo(b.toLowerCase());
@@ -151,42 +160,56 @@ class TvLibraryView extends ConsumerWidget {
   Widget _playlists(BuildContext context, WidgetRef ref, LibrarySort sort) {
     final user = ref.watch(sessionProvider.select((s) => s.username));
     final history = ref.read(historyProvider.notifier);
+    final (order, hidden) = ref.watch(
+      settingsProvider.select((s) => (s.playlistOrder, s.hiddenPlaylists)),
+    );
     final downloaded = ref.watch(
       downloadsProvider.select((downloads) => downloads.readyCount),
     );
-    return _grid<Playlist>(
+    return _grid<ListedPlaylist>(
       context,
-      ref.watch(playlistsProvider),
-      first: [
-        MediaCard(
-          title: 'Liked Songs',
+      ref.watch(listedPlaylistsProvider),
+      arrange: (all) {
+        final shown = [
+          for (final one in all)
+            if (!hidden.contains(one.id)) one,
+        ];
+        if (sort == LibrarySort.custom) return arranged(shown, order);
+        final special = shown.where((one) => one.playlist == null);
+        final rest = shown.where((one) => one.playlist != null).toList()
+          ..sort(
+            (a, b) => sort == LibrarySort.recent
+                ? _newest(a.playlist!.created, b.playlist!.created)
+                : _byText(a.name, b.name),
+          );
+        return [...special, ...rest];
+      },
+      card: (one) => switch (one.playlist) {
+        final playlist? => playlistCard(ref, playlist, user),
+        null when one.id == likedId => MediaCard(
+          title: one.name,
           subtitle: 'Songs you liked',
           cover: null,
-          art: const SpecialCover(Icons.favorite_rounded, radius: 6),
+          art: SpecialCover(one.icon, radius: 6),
           onOpen: () => history.open(const LikedPage()),
         ),
-        if (downloaded > 0)
-          MediaCard(
-            title: 'Downloaded',
-            subtitle: count(downloaded, 'song'),
-            cover: null,
-            art: const SpecialCover(Icons.download_rounded, radius: 6),
-            onOpen: () => history.open(const DownloadsPage()),
-          ),
-      ],
-      sort: (a, b) => sort == LibrarySort.recent
-          ? _newest(a.created, b.created)
-          : _byText(a.name, b.name),
-      card: (playlist) => playlistCard(ref, playlist, user),
+        null => MediaCard(
+          title: one.name,
+          subtitle: count(downloaded, 'song'),
+          cover: null,
+          art: SpecialCover(one.icon, radius: 6),
+          onOpen: () => history.open(const DownloadsPage()),
+        ),
+      },
       onRetry: () => ref.invalidate(playlistsProvider),
+      empty: 'Every playlist is hidden',
     );
   }
 
   Widget _grid<T>(
     BuildContext context,
     AsyncValue<List<T>> value, {
-    List<Widget> first = const [],
-    required int Function(T a, T b) sort,
+    required List<T> Function(List<T> items) arrange,
     required Widget Function(T item) card,
     required VoidCallback onRetry,
     String empty = '',
@@ -201,9 +224,8 @@ class TvLibraryView extends ConsumerWidget {
               ),
       );
     }
-    final items = [...value.requireValue]..sort(sort);
-    final total = first.length + items.length;
-    if (total == 0) {
+    final items = arrange(value.requireValue);
+    if (items.isEmpty) {
       return SliverToBoxAdapter(
         child: Notice(icon: Icons.library_music_outlined, text: empty),
       );
@@ -216,10 +238,8 @@ class TvLibraryView extends ConsumerWidget {
           maxCrossAxisExtent: MediaCard.width(context) + 12,
           mainAxisExtent: MediaCard.height(context) + 8,
         ),
-        itemCount: total,
-        itemBuilder: (_, index) => index < first.length
-            ? first[index]
-            : card(items[index - first.length]),
+        itemCount: items.length,
+        itemBuilder: (_, index) => card(items[index]),
       ),
     );
   }
