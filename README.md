@@ -70,7 +70,7 @@ adb install -r installers/Navify-<version>-Android.apk
 Everything works with the arrows, OK and Back.
 
 - The menu is at the top: search, home, library, settings and what is playing now. Up from the top of a page leads to it.
-- OK on a song plays it and opens the player, with the queue next to it. Right leads into the queue, left back to the buttons. Hold OK for the menu of the song. On an album or a playlist, holding OK plays it at once.
+- OK on a song plays it and opens the player, with the queue next to it. Right leads into the queue, left back to the buttons. The queue button at the bottom hides it, and the song gets the whole screen. Navify remembers the choice. Hold OK for the menu of the song. On an album or a playlist, holding OK plays it at once.
 - In the player, go up to the progress bar and press left or right to move by 10 seconds. Hold to go faster.
 - Back closes the player and the music goes on. It also goes on behind other apps, where the play, pause and skip buttons of the remote keep working.
 - The pencil in the library arranges playlists. Press OK on one, move it up or down, and press OK again. The eye on the right hides it.

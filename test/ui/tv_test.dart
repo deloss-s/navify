@@ -300,6 +300,75 @@ void main() {
     await stop(tester);
   });
 
+  testWidgets('the queue can be hidden for good', (tester) async {
+    await start(tester);
+    await hold(tester, ok);
+    Settings settings() => container(tester).read(settingsProvider);
+    Future<void> toQueueButton() async {
+      await press(tester, right, 6);
+      if (focused<TvSongRow>() != null) {
+        // From the right half back, and down to the lowest line.
+        await press(tester, left);
+        await press(tester, down);
+      }
+    }
+
+    bool framed(String tooltip) {
+      final material = tester.widget<Material>(
+        find
+            .descendant(
+              of: find.ancestor(
+                of: find.byTooltip(tooltip),
+                matching: find.byType(IconButton),
+              ),
+              matching: find.byType(Material),
+            )
+            .first,
+      );
+      return (material.shape! as OutlinedBorder).side != BorderSide.none;
+    }
+
+    await toQueueButton();
+    expect(framed('Hide the queue'), isTrue);
+    expect(focused<IconButton>()?.tooltip, 'Hide the queue');
+    await press(tester, ok);
+    expect(find.byType(TvSongRow), findsNothing);
+    // The focus stays, so that another press brings it back.
+    expect(focused<IconButton>()?.tooltip, 'Show the queue');
+    expect(framed('Show the queue'), isTrue);
+    expect(
+      Settings.fromJson(
+        settings().toJson(),
+        defaultCacheMegabytes: 500,
+      ).tvQueue,
+      isFalse,
+    );
+    // Right leads nowhere now.
+    await press(tester, right);
+    expect(focused<IconButton>()?.tooltip, 'Show the queue');
+
+    await back(tester);
+    await hold(tester, ok);
+    expect(find.byType(TvPlayer), findsOneWidget);
+    expect(find.byType(TvSongRow), findsNothing);
+    expect(focused<PlayCircle>(), isNotNull);
+
+    // Lyrics do not change the choice.
+    app.server.lyrics = ['Line 0'];
+    await tester.tap(find.byTooltip('Lyrics'));
+    await settle(tester);
+    expect(find.text('Line 0'), findsOneWidget);
+    await tester.tap(find.byTooltip('Lyrics'));
+    await settle(tester);
+    expect(find.byType(TvSongRow), findsNothing);
+
+    await tester.tap(find.byTooltip('Show the queue'));
+    await settle(tester);
+    expect(find.byType(TvSongRow), findsNWidgets(3));
+    expect(settings().tvQueue, isTrue);
+    await stop(tester);
+  });
+
   testWidgets('the focus stays in the queue when the next song starts', (
     tester,
   ) async {

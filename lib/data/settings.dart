@@ -24,6 +24,7 @@ class Settings {
     this.sidebarCollapsed = false,
     this.panelWidth = 320,
     this.panelOpen = true,
+    this.tvQueue = true,
     this.libraryGrid = false,
     this.accent = defaultAccent,
     this.downloadQuality = Quality.original,
@@ -66,6 +67,7 @@ class Settings {
       panelOpen: json['panelOpen'] is bool
           ? json['panelOpen'] as bool
           : defaultPanelOpen,
+      tvQueue: json['tvQueue'] != false,
       libraryGrid: json['libraryGrid'] == true,
       downloadQuality: byName(Quality.values, json['downloadQuality']),
       accent: json['accent'] is int ? json['accent'] as int : defaultAccent,
@@ -95,6 +97,9 @@ class Settings {
   final bool sidebarCollapsed;
   final double panelWidth;
   final bool panelOpen;
+
+  /// Whether the player on a TV has the queue next to it.
+  final bool tvQueue;
   final bool libraryGrid;
 
   /// Applies to songs downloaded from then on.
@@ -125,6 +130,7 @@ class Settings {
     'sidebarCollapsed': sidebarCollapsed,
     'panelWidth': panelWidth,
     'panelOpen': panelOpen,
+    'tvQueue': tvQueue,
     'libraryGrid': libraryGrid,
     'accent': accent,
     'downloadQuality': downloadQuality.name,
@@ -144,6 +150,7 @@ class Settings {
     bool? sidebarCollapsed,
     double? panelWidth,
     bool? panelOpen,
+    bool? tvQueue,
     bool? libraryGrid,
     int? accent,
     Quality? downloadQuality,
@@ -161,6 +168,7 @@ class Settings {
     sidebarCollapsed: sidebarCollapsed ?? this.sidebarCollapsed,
     panelWidth: panelWidth ?? this.panelWidth,
     panelOpen: panelOpen ?? this.panelOpen,
+    tvQueue: tvQueue ?? this.tvQueue,
     libraryGrid: libraryGrid ?? this.libraryGrid,
     accent: accent ?? this.accent,
     downloadQuality: downloadQuality ?? this.downloadQuality,
