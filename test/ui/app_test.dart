@@ -125,6 +125,68 @@ void main() {
     await stop(tester);
   });
 
+  testWidgets('the user sets the number of covers in a row', (tester) async {
+    await start(tester);
+    Future<void> view(String name) async {
+      await tester.tap(find.byTooltip('View'));
+      await settle(tester);
+      await tester.tap(find.text(name));
+      await settle(tester);
+    }
+
+    Future<void> widen(double by) async {
+      await tester.dragFrom(
+        tester.getRect(find.byType(Sidebar)).centerRight + const Offset(4, 0),
+        Offset(by, 0),
+        kind: PointerDeviceKind.mouse,
+      );
+      await settle(tester);
+      expect(tester.takeException(), isNull);
+    }
+
+    int columns() =>
+        (tester
+                    .widget<GridView>(
+                      find.descendant(
+                        of: find.byType(Sidebar),
+                        matching: find.byType(GridView),
+                      ),
+                    )
+                    .gridDelegate
+                as SliverGridDelegateWithFixedCrossAxisCount)
+            .crossAxisCount;
+    Settings saved() => Settings.fromJson(
+      ProviderScope.containerOf(tester.element(find.byType(Shell)))
+          .read(settingsProvider)
+          .toJson(),
+      defaultCacheMegabytes: 500,
+    );
+
+    await view('2 covers in a row');
+    expect(columns(), 2);
+    await widen(400);
+    expect(tester.getSize(find.byType(Sidebar)).width, 420);
+    expect(columns(), 2);
+    await view('4 covers in a row');
+    expect(columns(), 4);
+    await widen(-400);
+    expect(tester.getSize(find.byType(Sidebar)).width, 220);
+    expect(columns(), 4);
+    await view('List');
+    expect(find.byType(GridView), findsNothing);
+    await tester.pump(const Duration(seconds: 2));
+    expect(saved().libraryGrid, isFalse);
+    expect(saved().libraryColumns, 4);
+    // Earlier versions kept no number.
+    expect(
+      Settings.fromJson({
+        'libraryGrid': true,
+      }, defaultCacheMegabytes: 500).libraryColumns,
+      isNull,
+    );
+    await stop(tester);
+  });
+
   testWidgets('a double click plays the list from that song', (tester) async {
     await start(tester);
     await openPlaylist(tester, 'Mine');

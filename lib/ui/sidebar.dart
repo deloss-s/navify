@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../api/models.dart';
+import '../data/settings.dart';
 import '../state/library.dart';
 import '../state/session.dart';
 import '../state/ui_state.dart';
@@ -378,12 +379,16 @@ class _SidebarState extends ConsumerState<Sidebar> {
   @override
   Widget build(BuildContext context) {
     final entries = _entries();
-    final grid = ref.watch(settingsProvider.select((s) => s.libraryGrid));
+    // Fixed, so that resizing the library changes the covers, not their number.
+    final (grid, chosen) = ref.watch(
+      settingsProvider.select((s) => (s.libraryGrid, s.libraryColumns)),
+    );
+    final columns = grid ? chosen ?? (context.isCompact ? 3 : 2) : null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _header(context),
-        if (!widget.collapsed) ...[_filters(), _tools(context, grid: grid)],
+        if (!widget.collapsed) ...[_filters(), _tools(context, columns)],
         const SizedBox(height: 4),
         Expanded(
           child: AsyncView(
@@ -408,18 +413,8 @@ class _SidebarState extends ConsumerState<Sidebar> {
                             : 'Every playlist is hidden',
                       );
               }
-              if (grid && !widget.collapsed) {
-                return GridView.builder(
-                  padding: const EdgeInsets.all(8),
-                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                    maxCrossAxisExtent: 130,
-                    childAspectRatio: 0.8,
-                    crossAxisSpacing: 4,
-                    mainAxisSpacing: 4,
-                  ),
-                  itemCount: shown.length,
-                  itemBuilder: (_, i) => _EntryView(shown[i], _Shape.tile),
-                );
+              if (columns != null && !widget.collapsed) {
+                return _grid(shown, columns);
               }
               return ListView.builder(
                 padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
@@ -436,6 +431,29 @@ class _SidebarState extends ConsumerState<Sidebar> {
       ],
     );
   }
+
+  Widget _grid(List<_Entry> shown, int columns) => LayoutBuilder(
+    builder: (context, constraints) {
+      const space = 4.0;
+      const padding = 8.0;
+      final tile =
+          (constraints.maxWidth - 2 * padding - (columns - 1) * space) /
+          columns;
+      // A square cover with the line of the title under it.
+      final title = MediaQuery.textScalerOf(context).scale(20);
+      return GridView.builder(
+        padding: const EdgeInsets.all(padding),
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: columns,
+          mainAxisExtent: tile + title + (context.isTouch ? 8 : 2),
+          crossAxisSpacing: space,
+          mainAxisSpacing: space,
+        ),
+        itemCount: shown.length,
+        itemBuilder: (_, i) => _EntryView(shown[i], _Shape.tile),
+      );
+    },
+  );
 
   Widget _header(BuildContext context) {
     final toggle = IconButton(
@@ -491,7 +509,27 @@ class _SidebarState extends ConsumerState<Sidebar> {
     ),
   );
 
-  Widget _tools(BuildContext context, {required bool grid}) => SizedBox(
+  Widget _sortMenu() => PopupMenuButton<LibrarySort>(
+    tooltip: 'Sort',
+    initialValue: _sorts[_filter],
+    onSelected: (sort) => setState(() => _sorts[_filter] = sort),
+    itemBuilder: (_) => [
+      for (final sort in LibrarySort.of(_filter))
+        PopupMenuItem(value: sort, child: Text(sort.label)),
+    ],
+    child: Padding(
+      padding: const EdgeInsets.all(6),
+      child: Text(
+        _sorts[_filter]!.label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: Theme.of(context).textTheme.bodySmall,
+      ),
+    ),
+  );
+
+  /// [columns] is null for a list.
+  Widget _tools(BuildContext context, int? columns) => SizedBox(
     height: context.isTouch ? 48 : 40,
     child: Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -522,25 +560,10 @@ class _SidebarState extends ConsumerState<Sidebar> {
                     ),
                     onChanged: (_) => setState(() {}),
                   )
-                : const SizedBox(),
+                : _editing || LibrarySort.of(_filter).length < 2
+                ? const SizedBox()
+                : Align(alignment: Alignment.centerRight, child: _sortMenu()),
           ),
-          if (!_searching && !_editing && LibrarySort.of(_filter).length > 1)
-            PopupMenuButton<LibrarySort>(
-              tooltip: 'Sort',
-              initialValue: _sorts[_filter],
-              onSelected: (sort) => setState(() => _sorts[_filter] = sort),
-              itemBuilder: (_) => [
-                for (final sort in LibrarySort.of(_filter))
-                  PopupMenuItem(value: sort, child: Text(sort.label)),
-              ],
-              child: Padding(
-                padding: const EdgeInsets.all(6),
-                child: Text(
-                  _sorts[_filter]!.label,
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ),
-            ),
           if (_filter == LibraryFilter.playlists && !_searching)
             IconButton(
               tooltip: _editing ? 'Done' : 'Arrange playlists',
@@ -555,13 +578,29 @@ class _SidebarState extends ConsumerState<Sidebar> {
               ),
             ),
           if (!_editing)
-            IconButton(
-              tooltip: grid ? 'Show as list' : 'Show as grid',
-              onPressed: () => ref
+            PopupMenuButton<int>(
+              tooltip: 'View',
+              initialValue: columns ?? 0,
+              onSelected: (value) => ref
                   .read(settingsProvider.notifier)
-                  .change((s) => s.copyWith(libraryGrid: !s.libraryGrid)),
+                  .change(
+                    (s) => s.copyWith(
+                      libraryGrid: value > 0,
+                      libraryColumns: value > 0 ? value : null,
+                    ),
+                  ),
+              itemBuilder: (_) => [
+                const PopupMenuItem(value: 0, child: Text('List')),
+                for (final count in Settings.columnChoices)
+                  PopupMenuItem(
+                    value: count,
+                    child: Text('$count covers in a row'),
+                  ),
+              ],
               icon: Icon(
-                grid ? Icons.view_list_rounded : Icons.grid_view_rounded,
+                columns == null
+                    ? Icons.view_list_rounded
+                    : Icons.grid_view_rounded,
                 size: 18,
               ),
             ),

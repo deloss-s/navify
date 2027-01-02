@@ -112,6 +112,7 @@ The accent color is in Settings.
 The arrow on the page of a playlist, an album or Liked Songs downloads it to this device. Single songs and playlists have **Download** in their menus. Without the server Navify shows what is downloaded and plays it, and reports the listens once the server is back.
 
 - Downloaded playlists and Liked Songs follow changes on the server while Navify is connected.
+- The **View** button in the library switches between a list and a grid with 2, 3 or 4 covers in a row. Dragging the edge of the library changes their size, not their number.
 - **Downloaded** in the library lists all songs on this device. Their quality and the space they take are in Settings.
 - Signing out deletes the downloads.
 - Lyrics and changes of playlists and likes need the server.

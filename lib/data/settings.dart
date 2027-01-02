@@ -26,6 +26,7 @@ class Settings {
     this.panelOpen = true,
     this.tvQueue = true,
     this.libraryGrid = false,
+    this.libraryColumns,
     this.accent = defaultAccent,
     this.downloadQuality = Quality.original,
     this.playlistOrder = const [],
@@ -69,6 +70,9 @@ class Settings {
           : defaultPanelOpen,
       tvQueue: json['tvQueue'] != false,
       libraryGrid: json['libraryGrid'] == true,
+      libraryColumns: columnChoices.contains(json['libraryColumns'])
+          ? json['libraryColumns'] as int
+          : null,
       downloadQuality: byName(Quality.values, json['downloadQuality']),
       accent: json['accent'] is int ? json['accent'] as int : defaultAccent,
       playlistOrder: [...strings(json['playlistOrder'])],
@@ -78,6 +82,7 @@ class Settings {
   }
 
   static const defaultAccent = 0xFFFF8F6B;
+  static const columnChoices = [2, 3, 4];
   static const minSidebarWidth = 220.0;
   static const maxSidebarWidth = 420.0;
   static const minPanelWidth = 260.0;
@@ -101,6 +106,9 @@ class Settings {
   /// Whether the player on a TV has the queue next to it.
   final bool tvQueue;
   final bool libraryGrid;
+
+  /// Covers in a row of the library. Null until the user chooses.
+  final int? libraryColumns;
 
   /// Applies to songs downloaded from then on.
   final Quality downloadQuality;
@@ -132,6 +140,7 @@ class Settings {
     'panelOpen': panelOpen,
     'tvQueue': tvQueue,
     'libraryGrid': libraryGrid,
+    'libraryColumns': libraryColumns,
     'accent': accent,
     'downloadQuality': downloadQuality.name,
     'playlistOrder': playlistOrder,
@@ -152,6 +161,7 @@ class Settings {
     bool? panelOpen,
     bool? tvQueue,
     bool? libraryGrid,
+    int? libraryColumns,
     int? accent,
     Quality? downloadQuality,
     List<String>? playlistOrder,
@@ -170,6 +180,7 @@ class Settings {
     panelOpen: panelOpen ?? this.panelOpen,
     tvQueue: tvQueue ?? this.tvQueue,
     libraryGrid: libraryGrid ?? this.libraryGrid,
+    libraryColumns: libraryColumns ?? this.libraryColumns,
     accent: accent ?? this.accent,
     downloadQuality: downloadQuality ?? this.downloadQuality,
     playlistOrder: playlistOrder ?? this.playlistOrder,
